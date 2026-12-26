@@ -1,0 +1,37 @@
+PHD2 crashes if the camera driver restarts while a capture waits on a busy exposure: the
+INDI thread clears expose_prop under it. This narrows the race; it does not remove it.
+Compiles on Debian Trixie arm64.
+
+diff --git a/src/cam_indi.cpp b/src/cam_indi.cpp
+index f2f8ba5..3a162b8 100644
+--- a/src/cam_indi.cpp
++++ b/src/cam_indi.cpp
+@@ -1045,6 +1045,9 @@ bool CameraINDI::Capture(int duration, usImage& img, int options, const wxRect&
+             m_roi = subframe;
+         }
+ 
++        if (!expose_prop)
++            return true;
++
+         if (expose_prop->s == IPS_BUSY)
+         {
+             if (INDIConfig::Verbose())
+@@ -1054,6 +1057,8 @@ bool CameraINDI::Capture(int duration, usImage& img, int options, const wxRect&
+             while (true)
+             {
+                 wxMilliSleep(10);
++                if (!expose_prop)
++                    return true;
+                 if (expose_prop->s != IPS_BUSY)
+                     break;
+ 
+@@ -1075,6 +1080,9 @@ bool CameraINDI::Capture(int duration, usImage& img, int options, const wxRect&
+         // Discard any "in between" frames...
+         updateLastFrame(nullptr);
+ 
++        if (!expose_prop)
++            return true;
++
+         // set the exposure time, this immediately start the exposure
+         expose_prop->np->value = (double) duration / 1000;
+         sendNewNumber(expose_prop);

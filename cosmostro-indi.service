@@ -1,0 +1,17 @@
+[Unit]
+Description=INDI server for cosmostro
+After=network.target
+
+[Service]
+User=astro
+# cosmostro starts and stops drivers through this FIFO.
+RuntimeDirectory=cosmostro-indi
+ExecStartPre=/usr/bin/mkfifo -m 600 /run/cosmostro-indi/fifo
+# Clients connect straight to indiserver, which is IPv4 only. INDI has no password.
+# To shrink downloads, turn on Compression in the camera driver.
+ExecStart=/usr/bin/indiserver -p 7624 -m 512 -r 10 -f /run/cosmostro-indi/fifo
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

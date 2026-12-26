@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<driversList>
+  <devGroup group="Auxiliary">
+    <device label="Compression Relay">
+      <driver name="Compression Relay">indi_zrelay</driver>
+      <version>0.5.0</version>
+    </device>
+  </devGroup>
+</driversList>

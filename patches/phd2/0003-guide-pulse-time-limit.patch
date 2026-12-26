@@ -1,0 +1,48 @@
+A driver that stops answering left PHD2 waiting for a guide pulse for ever.
+Give up 10 seconds after the pulse should have ended.
+Compiles on Debian Trixie arm64.
+
+diff --git a/src/cam_indi.cpp b/src/cam_indi.cpp
+index f2f8ba5..348c75c 100644
+--- a/src/cam_indi.cpp
++++ b/src/cam_indi.cpp
+@@ -1333,10 +1333,17 @@ bool CameraINDI::ST4PulseGuideScope(int direction, int duration)
+ 
+     {
+         // lock scope
++        wxStopWatch pulse;
+         wxMutexLocker lck(sync_lock);
+         while (guide_active)
+         {
+             sync_cond.WaitTimeout(100);
++            if (pulse.Time() > duration + 10000)
++            {
++                Debug.Write("INDI guide pulse never completed, giving up\n");
++                guide_active = false;
++                return true;
++            }
+             if (WorkerThread::InterruptRequested())
+             {
+                 Debug.Write("interrupt requested\n");
+diff --git a/src/scope_indi.cpp b/src/scope_indi.cpp
+index 4ae3f19..19659a7 100644
+--- a/src/scope_indi.cpp
++++ b/src/scope_indi.cpp
+@@ -669,10 +669,17 @@ Mount::MOVE_RESULT ScopeINDI::Guide(GUIDE_DIRECTION direction, int duration)
+ 
+         {
+             // lock scope
++            wxStopWatch pulse;
+             wxMutexLocker lck(sync_lock);
+             while (guide_active)
+             {
+                 sync_cond.WaitTimeout(100);
++                if (pulse.Time() > duration + 10000)
++                {
++                    Debug.Write("INDI guide pulse never completed, giving up\n");
++                    guide_active = false;
++                    return MOVE_ERROR;
++                }
+                 if (WorkerThread::InterruptRequested())
+                 {
+                     Debug.Write("interrupt requested\n");

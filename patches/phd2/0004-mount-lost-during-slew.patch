@@ -1,0 +1,22 @@
+PHD2 crashes if the mount goes away while it waits for a slew. Narrows the race only.
+Compiles on Debian Trixie arm64.
+
+diff --git a/src/scope_indi.cpp b/src/scope_indi.cpp
+index 4ae3f19..bea6527 100644
+--- a/src/scope_indi.cpp
++++ b/src/scope_indi.cpp
+@@ -877,12 +877,12 @@ bool ScopeINDI::SlewToCoordinates(double ra, double dec)
+     {
+         err = SlewToCoordinatesAsync(ra, dec);
+         wxLongLong msec = wxGetUTCTimeMillis();
+-        while (coord_prop->s == IPS_BUSY && wxGetUTCTimeMillis() - msec < 90 * 1000)
++        while (coord_prop && coord_prop->s == IPS_BUSY && wxGetUTCTimeMillis() - msec < 90 * 1000)
+         {
+             wxMilliSleep(20);
+             ::wxSafeYield();
+         }
+-        if (coord_prop->s != IPS_BUSY)
++        if (coord_prop && coord_prop->s != IPS_BUSY)
+             err = false;
+     }
+ 

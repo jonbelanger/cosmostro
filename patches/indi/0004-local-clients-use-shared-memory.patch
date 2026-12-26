@@ -1,0 +1,15 @@
+--- a/libs/indiclient/baseclient.cpp	2026-12-26 20:08:11.333548174 +0000
++++ b/libs/indiclient/baseclient.cpp	2026-12-26 20:08:11.333991466 +0000
+@@ -318,8 +318,10 @@
+     IDLog("INDI::BaseClient::connectServer: creating new connection...\n");
+ 
+ #if !defined (_WIN32)
+-    // System with unix support automatically connect over unix domain
+-    if (d->cServer != "localhost" || d->cServer != "127.0.0.1" || d->connectToHostAndWait("localhost:", d->cPort) == false)
++    // A server on this machine is reached over its unix socket, where images pass as shared memory.
++    // That socket has one path whatever the port, so only the default port may use it.
++    const bool local = (d->cServer == "localhost" || d->cServer == "127.0.0.1") && d->cPort == 7624;
++    if (!local || d->connectToHostAndWait("localhost:", d->cPort) == false)
+ #endif
+     {
+         if (d->connectToHostAndWait(d->cServer, d->cPort) == false)

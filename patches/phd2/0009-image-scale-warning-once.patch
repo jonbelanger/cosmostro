@@ -1,0 +1,11 @@
+--- a/src/gear_dialog.cpp
++++ b/src/gear_dialog.cpp
+@@ -597,6 +597,8 @@
+     {
+         Debug.Write("GearDialog::EndModal: imageScaleRatio changed\n");
+         pFrame->HandleImageScaleChange();
++        // Handled: without this, every later connect repeats it and clears the calibration
++        m_imageScaleRatio = 1.0;
+     }
+ 
+     if (m_showDarksDialog)

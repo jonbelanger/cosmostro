@@ -1,0 +1,15 @@
+[Unit]
+Description=PHD2 on a display nobody sees; cosmostro drives it over port 4400
+After=cosmostro-indi.service
+
+[Service]
+User=astro
+# Nobody can answer a popup on the hidden display (patches/phd2/0006).
+Environment=PHD2_UNATTENDED=1
+WorkingDirectory=~
+ExecStart=/usr/bin/xvfb-run --auto-servernum /usr/bin/phd2
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

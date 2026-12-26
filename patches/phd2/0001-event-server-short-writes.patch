@@ -1,0 +1,45 @@
+A slow network client got half a message: the socket is non-blocking and the rest of a
+partial write was thrown away. Keep writing, and drop the client after 2 seconds.
+Compiles on Debian Trixie arm64.
+
+diff --git a/src/event_server.cpp b/src/event_server.cpp
+index 6891cdf..6579e54 100644
+--- a/src/event_server.cpp
++++ b/src/event_server.cpp
+@@ -36,6 +36,7 @@
+ 
+ #include <wx/sstream.h>
+ #include <wx/sckstrm.h>
++#include <wx/stopwatch.h>
+ #include <sstream>
+ #include <string.h>
+ 
+@@ -457,12 +458,23 @@ static wxString SockErrStr(wxSocketError e)
+ static void send_buf(wxSocketClient *client, const wxCharBuffer& buf)
+ {
+     wxMutexLocker lock(*client_wrlock(client));
+-    client->Write(buf.data(), buf.length());
+-    if (client->LastWriteCount() != buf.length())
++    const char *data = buf.data();
++    size_t left = buf.length();
++    wxStopWatch timer;
++    while (left > 0)
++    {
++        client->Write(data, left);
++        size_t const sent = client->LastWriteCount();
++        data += sent;
++        left -= sent;
++        if (left == 0 || (client->Error() && client->LastError() != wxSOCKET_WOULDBLOCK) || timer.Time() > 2000)
++            break;
++        wxMilliSleep(10); // not WaitForWrite: it can dispatch events and re-enter this function
++    }
++    if (left > 0)
+     {
+-        Debug.Write(wxString::Format("evsrv: cli %p short write %u/%u %s\n", client, client->LastWriteCount(),
+-                                     (unsigned int) buf.length(),
+-                                     SockErrStr(client->Error() ? client->LastError() : wxSOCKET_NOERROR)));
++        Debug.Write(wxString::Format("evsrv: cli %p dropped, %u bytes unsent\n", client, (unsigned int) left));
++        client->ShutdownOutput(); // the client sees end of file and reconnects
+     }
+ }
+ 

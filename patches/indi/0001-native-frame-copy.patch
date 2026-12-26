@@ -1,0 +1,36 @@
+Camera drivers crash on the second exposure in native transfer format (indi issue 2576).
+Sending the frame buffer seals it read-only; send a copy instead, as the FITS path does.
+Compiles on Debian Trixie arm64.
+
+diff --git a/libs/indibase/indiccd.cpp b/libs/indibase/indiccd.cpp
+index d09e57c..b68dd75 100644
+--- a/libs/indibase/indiccd.cpp
++++ b/libs/indibase/indiccd.cpp
+@@ -28,6 +28,7 @@
+ #define _FILE_OFFSET_BITS 64
+ 
+ #include "indiccd.h"
++#include "sharedblob.h"
+ 
+ #include "fpack/fpack.h"
+ #include "indicom.h"
+@@ -2627,8 +2628,17 @@ bool CCD::ExposureCompletePrivate(CCDChip * targetChip)
+             if (!strcmp(targetChip->getImageExtension(), "fits"))
+                 targetChip->setImageExtension("bin");
+             std::unique_lock<std::mutex> guard(ccdBufferLock);
+-            bool rc = uploadFile(targetChip, targetChip->getFrameBuffer(), targetChip->getFrameBufferSize(), sendImage,
+-                                 saveImage);
++            const size_t frameSize = targetChip->getFrameBufferSize();
++            void *frameCopy = IDSharedBlobAlloc(frameSize);
++            if (frameCopy == nullptr)
++            {
++                LOG_ERROR("Failed to allocate memory to send the image.");
++                targetChip->setExposureFailed();
++                return false;
++            }
++            memcpy(frameCopy, targetChip->getFrameBuffer(), frameSize);
++            bool rc = uploadFile(targetChip, frameCopy, frameSize, sendImage, saveImage);
++            IDSharedBlobFree(frameCopy);
+             guard.unlock();
+ 
+             if (rc == false)

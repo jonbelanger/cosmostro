@@ -1,0 +1,19 @@
+INDI camera: load a compressed frame using its received length
+
+getSize() is the unpacked length of a .fits.fz frame. Passing it as the buffer length reads
+past the end of the frame; KStars 3.8.6 then crashed in ffclos while looping.
+
+diff --git a/kstars/indi/indicamera.cpp b/kstars/indi/indicamera.cpp
+index 023b410..a2d5b5a 100644
+--- a/kstars/indi/indicamera.cpp
++++ b/kstars/indi/indicamera.cpp
+@@ -893,7 +893,8 @@ bool Camera::processBLOB(INDI::Property prop)
+         m_LastNotificationTS = QDateTime::currentDateTime();
+     }
+ 
+-    QByteArray buffer = QByteArray::fromRawData(reinterpret_cast<char *>(bvp[0].getBlob()), size);
++    // getBlobLen is what arrived; getSize is the unpacked length, so larger for .fits.fz
++    QByteArray buffer = QByteArray::fromRawData(reinterpret_cast<char *>(bvp[0].getBlob()), bvp[0].getBlobLen());
+     QSharedPointer<FITSData> imageData;
+     imageData.reset(new FITSData(targetChip->getCaptureMode()), &QObject::deleteLater);
+     imageData->setExtension(shortFormat);

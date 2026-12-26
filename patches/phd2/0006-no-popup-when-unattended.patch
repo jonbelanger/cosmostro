@@ -1,0 +1,21 @@
+With PHD2_UNATTENDED set, do not wait for an answer to the camera-change warning: on a hidden
+display nobody can give one and PHD2 stops answering. Raise an alert and connect.
+Compiles on Debian Trixie arm64.
+
+diff --git a/src/gear_dialog.cpp b/src/gear_dialog.cpp
+index f3185af..d9882a5 100644
+--- a/src/gear_dialog.cpp
++++ b/src/gear_dialog.cpp
+@@ -1142,7 +1142,11 @@ bool GearDialog::DoConnectCamera(bool autoReconnecting)
+                     wxString msg = _("By changing cameras in this profile, you won't be able to use the existing dark library "
+                                      "or bad-pixel maps. You should consider"
+                                      " creating a new profile for this set-up.  Do you want to connect to this camera anyway?");
+-                    if (wxMessageBox(msg, _("Camera Change Warning"), wxYES_NO, this) == wxYES)
++                    bool const unattended = wxGetEnv("PHD2_UNATTENDED", nullptr);
++                    if (unattended)
++                        pFrame->Alert(_("The camera or image scale changed. Rebuild the dark library."));
++
++                    if (unattended || wxMessageBox(msg, _("Camera Change Warning"), wxYES_NO, this) == wxYES)
+                     {
+                         m_camWarningIssued = true;
+                         m_lastCamera = newCam; // make consistent with what's in the UI

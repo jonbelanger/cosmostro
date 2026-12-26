@@ -1,0 +1,37 @@
+A removed device was disconnected from the INDI listener thread, which Disconnect then tries
+to join. Do it on the main thread, as the CONNECTION switch path already does, and raise an alert
+for the mount so clients can tell it was lost.
+Compiles on Debian Trixie arm64.
+
+diff --git a/src/cam_indi.cpp b/src/cam_indi.cpp
+index f2f8ba5..0aa90df 100644
+--- a/src/cam_indi.cpp
++++ b/src/cam_indi.cpp
+@@ -756,7 +756,7 @@ void CameraINDI::serverDisconnected(int exit_code)
+ void CameraINDI::removeDevice(INDI::BaseDevice dp)
+ {
+     ClearStatus();
+-    DisconnectWithAlert(_("INDI camera disconnected"), NO_RECONNECT);
++    PhdApp::ExecInMainThread([this]() { DisconnectWithAlert(_("INDI camera disconnected"), NO_RECONNECT); });
+ }
+ 
+ void CameraINDI::ShowPropertyDialog()
+diff --git a/src/scope_indi.cpp b/src/scope_indi.cpp
+index 4ae3f19..d4b19c9 100644
+--- a/src/scope_indi.cpp
++++ b/src/scope_indi.cpp
+@@ -391,7 +391,13 @@ void ScopeINDI::serverDisconnected(int exit_code)
+ void ScopeINDI::removeDevice(INDI::BaseDevice dp)
+ {
+     ClearStatus();
+-    Disconnect();
++    PhdApp::ExecInMainThread(
++        [this]()
++        {
++            pFrame->Alert(_("INDI mount disconnected"));
++            Connected = false;
++            Disconnect();
++        });
+ }
+ 
+ void ScopeINDI::newDevice(INDI::BaseDevice dp)

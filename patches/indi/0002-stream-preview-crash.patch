@@ -1,0 +1,38 @@
+From 9987b0d94c70cb8b855a067c26885a39f59cb63c Mon Sep 17 00:00:00 2001
+From: Jasem Mutlaq <mutlaqja@ikarustech.com>
+Date: Tue, 22 Dec 2026 13:43:07 +0300
+Subject: [PATCH] StreamManager: fix crash when destroyed while sending a
+ preview
+
+The preview thread uses previewElapsed, which was destroyed before the
+thread pool waited for that thread. If a preview was still being sent,
+for example while waiting for a client to acknowledge the previous one,
+the thread then used a freed timer. test_stream_recording crashed this
+way on the macOS CI.
+
+Declare the pool last, so that it is destroyed first.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01W2qCpJ3bXhLHfRggNySF8D
+---
+ libs/indibase/stream/streammanager.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/libs/indibase/stream/streammanager.cpp b/libs/indibase/stream/streammanager.cpp
+index 2ef0398..366b345 100644
+--- a/libs/indibase/stream/streammanager.cpp
++++ b/libs/indibase/stream/streammanager.cpp
+@@ -494,8 +494,9 @@ void StreamManagerPrivate::asyncStreamThread()
+     std::vector<uint8_t> subframeBuffer;  // Subframe buffer for recording/streaming
+     std::vector<uint8_t> downscaleBuffer; // Downscale buffer for streaming
+ 
+-    INDI::SingleThreadPool previewThreadPool;
++    // The preview thread uses the timer, so the pool is declared last: its destructor waits for that thread
+     INDI::ElapsedTimer previewElapsed;
++    INDI::SingleThreadPool previewThreadPool;
+ 
+     while(!framesThreadTerminate)
+     {
+-- 
+2.54.0 (Apple Git-157)
+

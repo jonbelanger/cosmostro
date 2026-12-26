@@ -1,0 +1,26 @@
+--- a/src/phd.cpp
++++ b/src/phd.cpp
+@@ -625,6 +625,12 @@
+ 
+     PHD2Updater::InitUpdater();
+ 
++    // Save changed settings while running: a service being stopped, or a power cut, never reaches OnExit.
++    // Does nothing when nothing changed. The timer lives as long as the application.
++    wxTimer *saver = new wxTimer();
++    saver->Bind(wxEVT_TIMER, [](wxTimerEvent&) { pConfig->Flush(); });
++    saver->Start(5000);
++
+     return true;
+ }
+ 
+--- a/src/phdconfig.cpp
++++ b/src/phdconfig.cpp
+@@ -862,8 +862,6 @@
+ 
+ bool PhdConfig::Flush()
+ {
+-    Debug.Write("PhdConfig flush\n");
+-
+     // On Linux and Mac, this will write the config file if it is dirty
+     // (no-op if it is not dirty).  Always a no-op on Windows.
+     bool ok = Global.m_pConfig->Flush();

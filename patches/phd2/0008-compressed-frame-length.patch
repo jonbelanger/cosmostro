@@ -1,0 +1,19 @@
+INDI camera: a compressed frame is bloblen bytes long, not size
+
+size is the unpacked length, so CFITSIO read past the end of a .fits.fz frame and PHD2
+crashed (seen in fits_get_num_hdus during calibration).
+
+diff --git a/src/cam_indi.cpp b/src/cam_indi.cpp
+index 3882cb7..2b155dd 100644
+--- a/src/cam_indi.cpp
++++ b/src/cam_indi.cpp
+@@ -75,7 +75,8 @@ public:
+     void steal(IBLOB *bp)
+     {
+         m_data = bp->blob;
+-        m_size = bp->size;
++        // bloblen is what arrived; size is the length once unpacked, so larger for .fits.fz
++        m_size = bp->bloblen;
+         strncpy(m_format, bp->format, MAXINDIBLOBFMT);
+ 
+         bp->blob = nullptr;

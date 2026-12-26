@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cosmostro</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<h1><img id="logo" src="/logo.jpg" width="220" height="220" alt="cosmostro"></h1>
+<p id="message" role="status"></p>
+
+<form id="login" class="panel" hidden>
+  <h2>Log in</h2>
+  <label>User name <input name="username" autocomplete="username" autocapitalize="none" value="admin" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button>Log in</button>
+</form>
+
+<form id="passwords" class="panel" hidden>
+  <h2>Change the default passwords</h2>
+  <p>Do this first. Save both in your password manager.</p>
+  <input name="username" autocomplete="username" value="admin" readonly>
+  <label>New admin password (8 or more) <input name="admin_password" type="password" autocomplete="new-password" minlength="8" required></label>
+  <label>Admin password again <input name="admin_password_again" type="password" autocomplete="new-password" required></label>
+  <label>New hotspot Wi-Fi password (8 or more) <input name="hotspot_password" type="password" autocomplete="new-password" minlength="8" maxlength="63" required></label>
+  <label>Wi-Fi password again <input name="hotspot_password_again" type="password" autocomplete="new-password" required></label>
+  <label class="row"><input type="checkbox" id="reveal"> Show passwords</label>
+  <button>Change passwords</button>
+  <p>Your phone will drop off the hotspot. Rejoin with the new Wi-Fi password, then log in.</p>
+</form>
+
+<main id="app" hidden>
+  <div id="chips" aria-label="Time, location, mount and guiding">
+    <button type="button" id="chip-time" class="chip">Time …</button>
+    <button type="button" id="chip-place" class="chip">Location …</button>
+    <button type="button" id="chip-mount" class="chip">Mount …</button>
+    <button type="button" id="chip-guide" class="chip">Guider …</button>
+  </div>
+  <nav role="tablist">
+    <button type="button" role="tab" data-tab="site">Site</button>
+    <button type="button" role="tab" data-tab="status">Status</button>
+    <button type="button" role="tab" data-tab="devices">Devices</button>
+    <button type="button" role="tab" data-tab="guide">Guide</button>
+    <button type="button" role="tab" data-tab="wifi">Wi-Fi</button>
+    <button type="button" role="tab" data-tab="wired">Wired</button>
+    <button type="button" role="tab" data-tab="hotspot">Hotspot</button>
+    <button type="button" role="tab" data-tab="device">System</button>
+  </nav>
+
+  <section id="site-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Time</h2>
+      <div id="time-state" role="status"></div>
+      <button type="button" id="set-clock" class="wide-button">Set Pi time from this phone</button>
+    </div>
+    <div class="panel">
+      <h2>Location</h2>
+      <div id="place-state" role="status"></div>
+      <button type="button" id="place-confirm" class="wide-button" hidden>Yes, still here</button>
+      <div class="tabs" role="tablist" aria-label="Where the location comes from">
+        <button type="button" role="tab" data-place="gps">Phone GPS</button>
+        <button type="button" role="tab" data-place="paste">Paste</button>
+        <button type="button" role="tab" data-place="saved">Saved sites</button>
+      </div>
+      <div id="place-gps">
+        <button type="button" id="gps" class="wide-button" hidden>Use this phone's location</button>
+        <p id="gps-note" class="hint" role="status"></p>
+      </div>
+      <div id="place-paste">
+        <form id="paste">
+          <label>Latitude, longitude <input name="coordinates" placeholder="40.4461, -79.9822" autocapitalize="characters" required></label>
+          <label>Elevation in meters (optional) <input name="elev" inputmode="numeric"></label>
+          <button>Use these</button>
+        </form>
+        <p class="hint">In a map app, hold your finger on your blue dot and copy the numbers it shows. This works without internet.</p>
+      </div>
+      <div id="place-saved">
+        <ul id="sites"></ul>
+        <form id="save-site" hidden>
+          <label>Save the current location as <input name="label" maxlength="40" required></label>
+          <button>Save site</button>
+        </form>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Mount</h2>
+      <div id="mount-state" role="status"></div>
+      <button type="button" id="resend" hidden>Send again</button>
+      <p class="hint">Power the mount, wait for green here, then align it from the hand controller. Once aligned it keeps what it has.</p>
+      <p class="hint">KStars can send the laptop's own time and location to the mount. Set KStars to take them from the mount instead.</p>
+    </div>
+  </section>
+
+  <section id="status-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Guider</h2>
+    <p id="guide-light" role="status"><span class="lamp"></span> <span id="guide-light-text">Checking the guider…</span></p>
+    </div>
+    <div class="panel">
+      <h2>Network</h2>
+    <dl id="status"></dl>
+    <button data-mode="client">Join a saved network</button>
+    <button data-mode="hotspot">Use hotspot</button>
+    </div>
+    <div class="panel" id="remote" hidden>
+      <h2>Remote access</h2>
+      <p id="remote-state" role="status"></p>
+      <p><a id="remote-link" class="action" target="_blank" rel="noopener" hidden>Sign in to Tailscale</a></p>
+      <dl id="remote-facts" class="facts"></dl>
+      <div class="profile-buttons">
+        <button type="button" data-remote="connect">Connect</button>
+        <button type="button" data-remote="disconnect">Disconnect</button>
+        <button type="button" data-remote="sign_out" class="danger">Sign out</button>
+      </div>
+      <p class="hint">Reaches the Pi from anywhere with Tailscale, and needs internet at the Pi. A phone runs only one VPN at a time: turn any other off to use Tailscale there. Windows Alpaca programs will not find the Pi by themselves over Tailscale; enter its address.</p>
+    </div>
+  </section>
+
+  <section id="devices-tab" role="tabpanel">
+    <div class="panel">
+      <h2>INDI devices</h2>
+    <p id="indi-state"></p>
+    <div id="indi-devices" class="tabs" role="tablist" aria-label="Devices"></div>
+    <div id="indi-panel" hidden>
+      <div id="indi-groups" class="tabs" role="tablist" aria-label="Property groups"></div>
+      <div id="indi-properties"></div>
+      <button id="indi-save" type="button">Save settings</button>
+    </div>
+    <div id="indi-drivers" hidden>
+      <ul id="drivers"></ul>
+      <label>Add a driver <select id="driver"></select></label>
+      <button id="add-driver" type="button">Add</button>
+    </div>
+    <ul id="indi-log"></ul>
+    </div>
+    <div class="panel">
+      <h2>Camera software</h2>
+      <p>QHY and ZWO cameras need their maker's own software, which is downloaded to the Pi on first use. It is theirs, under their terms.</p>
+      <div id="vendors"></div>
+      <p id="vendor-note" class="hint" role="status"></p>
+    </div>
+  </section>
+
+  <section id="guide-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Profile</h2>
+      <label>In use <select id="profile"></select></label>
+      <p>Equipment, calibration and darks belong to the profile.</p>
+      <div class="profile-buttons">
+        <button type="button" id="profile-new">New</button>
+        <button type="button" id="profile-copy">Copy</button>
+        <button type="button" id="profile-delete" class="danger">Delete</button>
+      </div>
+    </div>
+    <div id="activity" role="status">
+      <div id="activity-fill"></div>
+      <span id="activity-text">Asking the Pi…</span>
+    </div>
+    <div class="panel">
+    <div id="guide-status">
+      <p><span id="guide-badge" class="badge">…</span> <span id="guide-activity"></span></p>
+      <dl id="guide-facts" class="facts"></dl>
+      <p id="guide-state"></p>
+      <p id="guide-client" role="status"></p>
+    </div>
+    </div>
+    <div class="buttons">
+      <button type="button" data-guide="connect">Connect</button>
+      <button type="button" data-guide="disconnect">Disconnect</button>
+      <button type="button" data-guide="loop">Loop</button>
+      <button type="button" data-guide="auto_star">Auto star</button>
+      <button type="button" data-guide="guide">Guide</button>
+      <button type="button" data-guide="dither">Dither</button>
+      <button type="button" data-guide="stop">Stop</button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Guiding">
+      <button type="button" role="tab" data-sub="equipment">Equipment</button>
+      <button type="button" role="tab" data-sub="live">Camera</button>
+      <button type="button" role="tab" data-sub="log">Log</button>
+      <button type="button" role="tab" data-sub="calibration">Calibration</button>
+      <button type="button" role="tab" data-sub="darks">Darks</button>
+    </div>
+
+    <div id="sub-live">
+    <div class="panel">
+      <h2>Guide camera</h2>
+      <label>Exposure <select id="exposure"></select></label>
+      <label id="gain-row" hidden>Gain <output id="gain-value"></output>
+        <input type="range" id="gain"></label>
+      <label class="row"><input type="checkbox" id="follow" checked> Show each new frame</label>
+      <button type="button" id="guide-frame">Show frame now</button>
+      <div id="viewer" hidden>
+        <img id="frame" alt="Guide camera frame. Tap a star to select it.">
+        <span id="lock-marker" hidden></span>
+        <span id="tap-marker" hidden></span>
+      </div>
+      <div id="zoom" hidden>
+        <div id="star-box">
+          <img id="star-image" alt="Close-up of the guide star">
+          <span id="star-marker"></span>
+        </div>
+        <canvas id="star-profile" width="320" height="320" aria-label="Brightness across the guide star"></canvas>
+      </div>
+      <p id="frame-note"></p>
+      <p id="guide-error"></p>
+    </div>
+    </div>
+
+    <div id="sub-log">
+      <ol id="guide-log" class="log"></ol>
+    </div>
+
+    <div id="sub-calibration">
+    <div class="panel">
+      <h2>Calibration</h2>
+      <p id="calibration-now"></p>
+      <canvas id="calibration-plot" width="360" height="360" aria-label="Star position at each calibration step" hidden></canvas>
+      <ul id="calibration-legs"></ul>
+      <button type="button" data-guide="clear_calibration">Clear calibration</button>
+      <button type="button" data-guide="flip_calibration">Flip after meridian</button>
+      <button type="button" id="load-settings">Load algorithm settings</button>
+      <div id="guide-settings"></div>
+    </div>
+    </div>
+
+    <div id="sub-darks">
+    <div class="panel">
+      <h2>Dark library</h2>
+      <p>Set the camera up as you will guide with it, then cover the guide scope.</p>
+      <label>Camera <select id="dark-camera"></select></label>
+      <div id="camera-settings"></div>
+      <form id="darks">
+        <label>Shortest exposure (ms) <input name="min_ms" type="number" value="1000" required></label>
+        <label>Longest exposure (ms) <input name="max_ms" type="number" value="3000" required></label>
+        <label>Frames per exposure <input name="frames" type="number" value="10" min="1" max="50" required></label>
+        <button>Build</button>
+        <button type="button" id="darks-cancel">Cancel</button>
+      </form>
+      <p id="darks-state"></p>
+      <label>Or import darks shot with the guide camera in Ekos
+        <input id="dark-files" type="file" accept=".fits,.fit" multiple></label>
+      <button type="button" id="darks-import">Import</button>
+    </div>
+    </div>
+
+    <div id="sub-equipment">
+    <div class="panel">
+      <h2>Equipment</h2>
+      <form id="guide-setup">
+        <label>Profile name <input name="name" maxlength="40" required></label>
+        <label>Guide camera <select name="camera"></select></label>
+        <label>How corrections reach the mount
+          <select name="link">
+            <option value="pulse">Through the mount's driver (pulse guiding)</option>
+            <option value="st4">ST4 cable from the camera to the mount</option>
+          </select></label>
+        <label><span id="mount-label">Mount</span> <select name="mount"></select></label>
+        <p id="link-note"></p>
+        <label>Pixel size (µm) <input name="pixel_size" type="number" step="0.01" required></label>
+        <p id="pixel-note"></p>
+        <label>Focal length (mm) <input name="focal_length" type="number" required></label>
+        <label id="binning-field" hidden>Binning <select name="binning"></select></label>
+        <button>Save and restart PHD2</button>
+      </form>
+    </div>
+    </div>
+  </section>
+
+  <section id="wifi-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Saved networks</h2>
+    <ul id="saved"></ul>
+    </div>
+    <div class="panel">
+      <h2>Nearby</h2>
+    <button id="scan" type="button">Scan</button>
+    <ul id="nearby"></ul>
+      <div id="nearby-pages" class="pager" hidden>
+        <button type="button" id="nearby-back">‹ Previous</button>
+        <span id="nearby-page"></span>
+        <button type="button" id="nearby-next">Next ›</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Add a network</h2>
+    <form id="network">
+      <label>Network name <input name="ssid" maxlength="32" autocapitalize="none" required></label>
+      <label>Password (blank if open) <input name="password" type="password" maxlength="63" autocomplete="off"></label>
+      <label class="row"><input type="checkbox" name="hidden"> Hidden network</label>
+      <button>Save network</button>
+    </form>
+    </div>
+  </section>
+
+  <section id="wired-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Wired connection</h2>
+    <form id="wired">
+      <label>Mode
+        <select name="method">
+          <option value="auto">Automatic (plugged into a router)</option>
+          <option value="share">Share (give addresses to what is plugged in)</option>
+          <option value="static">Static</option>
+        </select>
+      </label>
+      <div id="static" hidden>
+        <label>IPv6 address/prefix <input name="address6" placeholder="fd00::10/64"></label>
+        <label>IPv6 gateway <input name="gateway6"></label>
+        <label>IPv4 address/prefix <input name="address" placeholder="192.168.1.50/24"></label>
+        <label>IPv4 gateway <input name="gateway"></label>
+        <label>DNS servers <input name="dns"></label>
+      </div>
+      <button>Apply</button>
+    </form>
+    </div>
+    <div class="panel">
+      <h2>Connectivity</h2>
+    <button id="check" type="button">Test connectivity</button>
+    <ul id="checks"></ul>
+    </div>
+  </section>
+
+  <section id="hotspot-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Hotspot</h2>
+    <form id="hotspot">
+      <label>Name <input name="ssid" maxlength="32" autocapitalize="none" required></label>
+      <label>Radio <select name="radio"></select></label>
+      <label>Security <select name="security"></select></label>
+      <p id="wpa3-note" class="hint" hidden>WPA3 has failed on this radio with a Mac. If no device gets in within 3 minutes, the hotspot returns to WPA2.</p>
+      <label>New password (blank keeps current) <input name="password" type="password" maxlength="63" autocomplete="new-password"></label>
+      <label>New password again <input name="password_again" type="password" maxlength="63" autocomplete="new-password"></label>
+      <button>Save hotspot</button>
+    </form>
+    </div>
+  </section>
+
+  <section id="device-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Admin password</h2>
+    <form id="admin-password">
+      <input name="username" autocomplete="username" value="admin" hidden readonly>
+      <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+      <label>New password (8 or more) <input name="new" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>New password again <input name="new_again" type="password" autocomplete="new-password" required></label>
+      <button>Change password</button>
+    </form>
+    </div>
+    <div class="panel">
+      <h2>Settings</h2>
+    <form id="settings">
+      <label>Hostname <input name="hostname" maxlength="63" autocapitalize="none"></label>
+      <label>Timezone <select name="timezone"></select></label>
+      <label>Locale <select name="locale"></select></label>
+      <label>Wi-Fi country <select name="country"></select></label>
+      <label>Seconds before falling back to hotspot <input name="lost_timeout" type="number" min="30" max="600"></label>
+      <button>Save settings</button>
+    </form>
+    </div>
+    <div class="panel">
+      <h2>System</h2>
+    <button id="reboot" type="button">Reboot</button>
+    <button id="poweroff" type="button">Shut down</button>
+    <button id="logout" type="button">Log out</button>
+    </div>
+    <div class="panel">
+      <h2>SSH access</h2>
+      <label class="row"><input type="checkbox" role="switch" id="ssh-switch" class="slider"> <span id="ssh-state">Off</span></label>
+      <form id="ssh-on" hidden>
+        <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
+        <button>Turn SSH on</button>
+      </form>
+      <p class="hint">A command line for experts. Log in as <strong>cosmostro</strong> with your admin password; it has full control of the Pi.</p>
+    </div>
+    <div class="panel">
+      <h2>Restore defaults</h2>
+      <form id="restore">
+        <p>Wipes <strong>all configuration</strong>, as if the Pi were new, then restarts it. The hotspot comes back as <strong>cosmostro</strong> / <strong>cosmostro</strong>, the login as <strong>admin</strong> / <strong>admin</strong>.</p>
+        <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
+        <button class="danger">Restore defaults</button>
+      </form>
+    </div>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script src="/devices.js"></script>
+<script src="/guide.js"></script>
+<script src="/site.js"></script>
+</body>
+</html>

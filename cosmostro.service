@@ -1,0 +1,13 @@
+[Unit]
+Description=cosmostro network manager and config page
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+WorkingDirectory=/opt/cosmostro
+ExecStart=/usr/bin/python3 -m cosmostro
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,54 @@
+Ekos gave up reconnecting to PHD2 after 30 seconds. Keep trying until the user disconnects,
+logging only the first ten attempts.
+Compiles on Debian Trixie arm64.
+
+diff --git a/kstars/ekos/guide/externalguide/phd2.cpp b/kstars/ekos/guide/externalguide/phd2.cpp
+index ea9c3e8..a743455 100644
+--- a/kstars/ekos/guide/externalguide/phd2.cpp
++++ b/kstars/ekos/guide/externalguide/phd2.cpp
+@@ -152,25 +152,21 @@ PHD2::PHD2()
+         switch (socketstate)
+         {
+             case QTcpSocket::UnconnectedState:
+-                m_PHD2ReconnectCounter++;
+-                if (m_PHD2ReconnectCounter > PHD2_RECONNECT_THRESHOLD)
+-                {
+-                    stateTimer->stop();
+-                    Q_EMIT newLog(i18n("Giving up reconnecting."));
+-                }
+-                else
++                // Keep trying: a reboot or a Wi-Fi drop easily lasts longer than the first 30 seconds
++                if (m_PHD2ReconnectCounter < PHD2_RECONNECT_THRESHOLD)
+                 {
++                    m_PHD2ReconnectCounter++;
+                     Q_EMIT newLog(i18n("Reconnecting to PHD2 Host: %1, on port %2. . .", Options::pHD2Host(), Options::pHD2Port()));
+ 
+-                    connect(tcpSocket, &QTcpSocket::readyRead, this, &PHD2::readPHD2, Qt::UniqueConnection);
++                }
++                connect(tcpSocket, &QTcpSocket::readyRead, this, &PHD2::readPHD2, Qt::UniqueConnection);
+ #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+-                    connect(tcpSocket, &QTcpSocket::errorOccurred, this, &PHD2::displayError, Qt::UniqueConnection);
++                connect(tcpSocket, &QTcpSocket::errorOccurred, this, &PHD2::displayError, Qt::UniqueConnection);
+ #else
+-                    connect(tcpSocket, SIGNAL(error(QAbstractSocket::SocketError)), this,
+-                            SLOT(displayError(QAbstractSocket::SocketError)));
++                connect(tcpSocket, SIGNAL(error(QAbstractSocket::SocketError)), this,
++                        SLOT(displayError(QAbstractSocket::SocketError)));
+ #endif
+-                    tcpSocket->connectToHost(Options::pHD2Host(), Options::pHD2Port());
+-                }
++                tcpSocket->connectToHost(Options::pHD2Host(), Options::pHD2Port());
+                 break;
+             case QTcpSocket::ConnectedState:
+                 m_PHD2ReconnectCounter = 0;
+@@ -288,7 +284,10 @@ bool PHD2::Disconnect()
+             break;
+ 
+         case DISCONNECTING:
++            break;
++
+         case DISCONNECTED:
++            stateTimer->stop(); // or it would go on trying to reconnect
+             break;
+     }
+ 

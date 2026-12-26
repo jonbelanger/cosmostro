@@ -1,0 +1,8 @@
+cosmostro
+Copyright 2026 Jon Belanger
+
+This product includes software developed by Jon Belanger (https://github.com/jonbelanger),
+the primary author of cosmostro.
+
+cosmostro builds on INDI, KStars/Ekos and PHD2, which are the work of their own authors and are
+under their own licences. See README.md.

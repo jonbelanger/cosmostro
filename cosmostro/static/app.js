@@ -1,0 +1,300 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+let timer = null;
+
+function say(text, bad) {
+  $("#message").textContent = text || "";
+  $("#message").className = bad ? "error" : "";
+}
+
+function show(view) {
+  for (const id of ["login", "passwords", "app"]) $("#" + id).hidden = id !== view;
+}
+
+async function api(path, body, signal) {
+  const options = body === undefined ? { signal } : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Cosmostro": "1" },
+    body: JSON.stringify(body),
+  };
+  const response = await fetch("/api/" + path, options);
+  const data = await response.json();
+  if (response.status === 401) { clearInterval(timer); show("login"); }
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+// Every user action reports success or the reason it failed.
+async function act(work, done) {
+  try { say(""); await work(); say(done); } catch (e) { say(e.message, true); }
+}
+
+function openTab(name) {
+  for (const tab of document.querySelectorAll("[data-tab]")) {
+    const selected = tab.dataset.tab === name;
+    tab.setAttribute("aria-selected", selected);
+    $("#" + tab.dataset.tab + "-tab").hidden = !selected;
+  }
+}
+for (const tab of document.querySelectorAll("[data-tab]")) {
+  tab.onclick = () => {
+    say("");
+    openTab(tab.dataset.tab);
+    if (tab.dataset.tab === "devices") act(refreshDevices);
+    if (tab.dataset.tab === "guide") act(openGuide);
+  };
+}
+openTab("status");
+
+const REMOTE = { Off: "Off", Stopped: "Disconnected", NeedsLogin: "Waiting for you to sign in",
+  Starting: "Connecting", Running: "Connected" };
+
+async function refreshRemote() {
+  const r = await api("remote");
+  $("#remote").hidden = !r.installed;
+  if (!r.installed) return;
+  $("#remote-state").textContent = r.error || REMOTE[r.state] || r.state;
+  $("#remote-state").className = r.error ? "bad" : "";
+  $("#remote-link").hidden = !r.url;
+  if (r.url) $("#remote-link").href = r.url;
+  const rows = r.state !== "Running" ? [] : [
+    ["Name", r.name], ["Addresses", r.addresses.join("  ")],
+    ...r.peers.map((p) => [p.name, p.direct ? "direct link" : "relayed (slower)"]),
+    ...(r.expires ? [["Sign-in expires", new Date(r.expires).toLocaleDateString()
+      + ". Turn off key expiry for the Pi in Tailscale's admin page."]] : [])];
+  $("#remote-facts").replaceChildren(...rows.flatMap(([k, v]) => [element("dt", k), element("dd", v)]));
+  for (const button of document.querySelectorAll("[data-remote]")) {
+    const what = button.dataset.remote;
+    button.disabled = what === "connect" ? r.state === "Running"
+      : what === "disconnect" ? r.state !== "Running" : r.state === "Off";
+  }
+}
+
+for (const button of document.querySelectorAll("[data-remote]")) {
+  button.onclick = () => {
+    const action = button.dataset.remote;
+    if (action === "sign_out" && !confirm("Sign the Pi out of Tailscale?")) return;
+    button.disabled = true;
+    act(async () => {
+      try { await api("remote", { action }); } finally { await refreshRemote(); }
+    });
+  };
+}
+setInterval(() => {
+  if (!$("#app").hidden && !$("#status-tab").hidden) refreshRemote().catch(() => {});
+}, 3000);
+
+// Camera makers' software. The buttons are grey when the Pi cannot reach the download.
+async function refreshVendors() {
+  const found = await api("vendor");
+  const busy = found.vendors.some((v) => v.running);
+  redraw($("#vendors"), JSON.stringify(found), () => found.vendors.map((v) => {
+    const button = element("button", v.running ? `Downloading ${v.label}: ${v.done} of ${v.total}`
+      : v.installed ? `${v.label} software installed` : `Load ${v.label} software`, async () => {
+      button.disabled = true;
+      await act(() => api("vendor", { vendor: v.id }));
+      refreshVendors().catch(() => {});
+    });
+    button.className = "wide-button";
+    button.disabled = busy || v.installed || !found.online;
+    return button;
+  }));
+  const failed = found.vendors.find((v) => v.error);
+  $("#vendor-note").textContent = failed ? `${failed.label}: ${failed.error}`
+    : !found.online && !found.vendors.every((v) => v.installed) ? "No internet connection: connect the Pi to load these."
+    : found.vendors.some((v) => v.done && v.done === v.total && !v.running)
+      ? "Installed. Unplug the camera, plug it in again, then add its driver above." : "";
+  $("#vendor-note").classList.toggle("bad", !!failed);
+}
+setInterval(() => {
+  if (!$("#app").hidden && !$("#devices-tab").hidden) refreshVendors().catch(() => {});
+}, 2000);
+
+async function showSsh() {
+  const { enabled } = await api("ssh");
+  $("#ssh-switch").checked = enabled;
+  $("#ssh-state").textContent = enabled ? "On" : "Off";
+  $("#ssh-on").hidden = true;
+}
+document.querySelector('[data-tab="device"]').addEventListener("click", () => showSsh().catch((e) => say(e.message, true)));
+// Turning it on asks for the password first; turning it off is immediate.
+$("#ssh-switch").onchange = (event) => {
+  if (event.target.checked) {
+    $("#ssh-on").hidden = false;
+    $("#ssh-on").current.focus();
+  } else {
+    act(async () => { try { await api("ssh", { enabled: false }); } finally { await showSsh(); } }, "SSH is off");
+  }
+};
+$("#ssh-on").onsubmit = (event) => {
+  event.preventDefault();
+  const form = event.target;
+  act(async () => {
+    await api("ssh", { enabled: true, current: form.current.value });
+    form.reset();
+    await showSsh();
+  }, "SSH is on");
+};
+
+function element(tag, text, onclick) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (onclick) { node.type = "button"; node.onclick = onclick; }
+  return node;
+}
+
+// options are [value, label]; the current value is always selectable, even if unlisted.
+function fill(select, options, current) {
+  if (!options.some(([value]) => value === current)) {
+    options = [[current || "", current || "Not set"], ...options];
+  }
+  select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+  select.value = current || "";
+}
+
+async function refreshStatus() {
+  const s = await api("status");
+  const rows = [
+    ["Mode", s.mode === "hotspot" ? "Hotspot" : s.mode === "client" ? "Wi-Fi client" : "Starting"],
+    ["Network", s.ssid || "-"],
+    ["Name", s.hostname + ".local"],
+    ...Object.entries(s.addresses).map(([name, list]) => [name, list.join("  ")]),
+    ["Last switch", s.last_switch ? new Date(s.last_switch * 1000).toLocaleString() : "-"],
+  ];
+  if (s.link) rows.push(["Link test", `${s.link.received} of ${s.link.sent} answered by ${s.link.hop}`
+    + (s.link.ms === null ? "" : `, ${s.link.ms.toFixed(0)} ms`)]);
+  if (s.error) rows.push(["Problem", s.error]);
+  $("#status").replaceChildren(...rows.flatMap(([k, v]) => [element("dt", k), element("dd", v)]));
+  return s;
+}
+
+async function refreshNetworks() {
+  const { saved, nearby } = await api("networks");
+  const names = saved.map((n) => n.ssid);
+  const up = (i) => act(async () => {
+    [names[i - 1], names[i]] = [names[i], names[i - 1]];
+    await api("networks/order", { order: names });
+    await refreshNetworks();
+  });
+  $("#saved").replaceChildren(...saved.map((net, i) => {
+    const li = element("li", "");
+    li.append(element("span", net.ssid));
+    if (i) li.append(element("button", "Move up", () => up(i)));
+    li.append(element("button", "Forget", () => act(async () => {
+      await api("networks/forget", { ssid: net.ssid });
+      await refreshNetworks();
+    }, "Forgotten")));
+    return li;
+  }));
+  found = nearby;
+  drawNearby();
+}
+
+// Pages rather than a scrolling box: on a phone, dragging one down reloads the page.
+const PER_PAGE = 5;
+let found = [];
+let foundPage = 0;
+
+function drawNearby() {
+  const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  foundPage = Math.min(foundPage, pages - 1);
+  const shown = found.slice(foundPage * PER_PAGE, (foundPage + 1) * PER_PAGE);
+  $("#nearby").replaceChildren(...shown.map((net) => {
+    const li = element("li", "");
+    const label = `${net.ssid}  ${net.signal}%${net.secured ? " 🔒" : ""}`;
+    li.append(element("button", label, () => {
+      $("#network").ssid.value = net.ssid;
+      $("#network").password.focus();
+    }));
+    return li;
+  }));
+  $("#nearby-pages").hidden = pages < 2;
+  $("#nearby-page").textContent = `${foundPage + 1} of ${pages}`;
+  $("#nearby-back").disabled = foundPage === 0;
+  $("#nearby-next").disabled = foundPage === pages - 1;
+}
+$("#nearby-back").onclick = () => { foundPage -= 1; drawNearby(); };
+$("#nearby-next").onclick = () => { foundPage += 1; drawNearby(); };
+
+async function load() {
+  const status = await api("status");
+  if (status.must_change_passwords) return show("passwords");
+  show("app");
+  await startSite();
+  await refreshStatus();
+  await refreshNetworks();
+  const settings = await api("settings");
+  const form = $("#settings");
+  form.hostname.value = settings.hostname || "";
+  form.lost_timeout.value = status.lost_timeout;
+  fill(form.timezone, (settings.timezones || []).map((v) => [v, v]), settings.timezone);
+  fill(form.locale, (settings.locales || []).map((v) => [v, v]), settings.locale);
+  fill(form.country, (settings.countries || []).map(([code, name]) => [code, `${name} (${code})`]),
+    settings.country);
+  $("#hotspot").ssid.value = status.hotspot_ssid;
+  const hotspot = await api("hotspot");
+  fill($("#hotspot").radio, hotspot.radios, hotspot.radio);
+  fill($("#hotspot").security, hotspot.security_options, hotspot.security);
+  showWpa3Note();
+  clearInterval(timer);
+  timer = setInterval(() => refreshStatus().catch(() => say("Appliance not reachable")), 5000);
+}
+
+function submit(id, handler, done) {
+  $(id).onsubmit = (event) => {
+    event.preventDefault();
+    act(() => handler(event.target, Object.fromEntries(new FormData(event.target))), done);
+  };
+}
+
+// A hidden password typed once can lock you out of a headless box.
+function mustMatch(data, ...names) {
+  for (const name of names) {
+    if (data[name] !== data[`${name}_again`]) throw new Error("The two passwords don't match");
+  }
+}
+
+submit("#login", async (form, data) => { await api("login", data); form.password.value = ""; await load(); });
+submit("#passwords", async (form, data) => { mustMatch(data, "admin_password", "hotspot_password"); await api("passwords", data); form.reset(); show("login"); },
+  "Passwords changed. Rejoin the hotspot if you were on it, then log in.");
+submit("#admin-password", async (form, data) => {
+  mustMatch(data, "new");
+  await api("admin_password", data);
+  form.reset();
+}, "Password changed. Other devices are logged out.");
+function showWpa3Note() { $("#wpa3-note").hidden = $("#hotspot").security.value !== "wpa3"; }
+$("#hotspot").security.onchange = showWpa3Note;
+submit("#network", async (form, data) => {
+  await api("networks", { ...data, hidden: form.hidden.checked });
+  form.reset();
+  await refreshNetworks();
+}, "Saved. Press “Join a saved network” to switch.");
+submit("#wired", (form, data) => api("wired", data), "Applying");
+submit("#hotspot", async (form, data) => { mustMatch(data, "password"); await api("hotspot", data); }, "Saved. Rejoin the hotspot if it changed.");
+submit("#settings", (form, data) => api("settings", { ...data, lost_timeout: Number(data.lost_timeout) }), "Saved");
+
+for (const button of document.querySelectorAll("[data-mode]")) {
+  button.onclick = () => act(() => api("switch", { mode: button.dataset.mode }),
+    "Switching. You may need to move your phone to the other network.");
+}
+$("#reveal").onchange = (e) => {
+  for (const input of $("#passwords").querySelectorAll("[autocomplete=new-password]")) {
+    input.type = e.target.checked ? "text" : "password";
+  }
+};
+$("#wired").method.onchange = (e) => { $("#static").hidden = e.target.value !== "static"; };
+$("#scan").onclick = () => act(async () => {
+  await api("scan", {});
+  say("Scanning");
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  await refreshNetworks();
+});
+$("#check").onclick = () => act(async () => {
+  say("Testing");
+  const { checks } = await api("check", {});
+  $("#checks").replaceChildren(...checks.map((c) => element("li", `${c.ok ? "OK" : "FAILED"}: ${c.name}`)));
+});
+for (const [id, question] of [["reboot", "Reboot the appliance?"], ["poweroff", "Shut down the appliance?"]]) {
+  $("#" + id).onclick = () => { if (confirm(question)) act(() => api(id, {}), "OK"); };
+}
+$("#logout").onclick = () => act(async () => { await api("logout", {}); clearInterval(timer); show("login"); });

@@ -1,0 +1,675 @@
+"""Config page and JSON API, served on port 80 over IPv6 and IPv4."""
+
+import base64
+import ipaddress
+import json
+import logging
+import math
+import os
+import re
+import secrets
+import socket
+import ssl
+import subprocess
+import time
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .indiproxy import client_allowed
+from .netbase import NetError, SECURITY
+from .skysite import parse_coordinates
+from .state import (DEFAULT_ADMIN_PASSWORD, DEFAULT_HOTSPOT_PASSWORD, check_password,
+                    hash_password)
+
+log = logging.getLogger("cosmostro")
+
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+FILES = {"/": ("index.html", "text/html; charset=utf-8"),
+         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+         "/devices.js": ("devices.js", "text/javascript; charset=utf-8"),
+         "/site.js": ("site.js", "text/javascript; charset=utf-8"),
+         "/guide.js": ("guide.js", "text/javascript; charset=utf-8"),
+         "/style.css": ("style.css", "text/css; charset=utf-8"),
+         "/logo.jpg": ("logo.jpg", "image/jpeg"),
+         "/favicon.png": ("favicon.png", "image/png"),
+         "/favicon.ico": ("favicon.png", "image/png"),
+         "/icon-192.png": ("icon-192.png", "image/png"),
+         "/welcome": ("welcome.html", "text/html; charset=utf-8"),
+         "/welcome.js": ("welcome.js", "text/javascript; charset=utf-8")}
+SESSION_SECONDS = 12 * 3600
+MAX_BODY = 16 * 1024
+MAX_FRAME = 48 * 1024 * 1024  # one uploaded dark frame, base64
+# Allowed before the default passwords have been replaced.
+ALWAYS = {"/api/status", "/api/passwords", "/api/logout"}
+
+
+class BadRequest(Exception):
+    pass
+
+
+def text(body: dict, key: str, minimum: int = 0, maximum: int = 255) -> str:
+    value = body.get(key, "")
+    if not isinstance(value, str) or not minimum <= len(value) <= maximum \
+            or any(ord(c) < 32 for c in value):
+        raise BadRequest("%s must be %d to %d characters" % (key, minimum, maximum))
+    return value
+
+
+def wifi_password(value: str) -> str:
+    if not 8 <= len(value) <= 63 or not all(32 <= ord(c) < 127 for c in value):
+        raise BadRequest("A Wi-Fi password needs 8 to 63 plain characters")
+    return value
+
+
+def number(body: dict, key: str, low: float, high: float) -> float:
+    value = body.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not math.isfinite(value) or not low <= value <= high:
+        raise BadRequest("%s must be %s to %s" % (key, low, high))
+    return value
+
+
+# What each system expects to hear when a network needs no sign-in.
+SUCCESS = b"<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"
+# The phone's sign-in window cannot accept our own certificate, so its page stays on plain http.
+# The sign-in form there sends the password over plain http, inside the Wi-Fi's own encryption.
+PORTAL_POSTS = {"/api/portal/login", "/api/portal/done"}
+PORTAL_FILES = {"/welcome", "/welcome.js", "/style.css", "/logo.jpg", "/favicon.png", "/icon-192.png"}
+PROBES = {
+    "/hotspot-detect.html": (200, SUCCESS, "text/html"),
+    "/library/test/success.html": (200, SUCCESS, "text/html"),
+    "/generate_204": (204, b"", "text/plain"),
+    "/gen_204": (204, b"", "text/plain"),
+    "/connecttest.txt": (200, b"Microsoft Connect Test", "text/plain"),
+    "/ncsi.txt": (200, b"Microsoft NCSI", "text/plain"),
+    "/success.txt": (200, b"success\n", "text/plain"),
+}
+SEEN_SECONDS = 3600  # a device that stays away this long is shown the page again
+
+
+class App:
+    def __init__(self, controller, backend, state):
+        self.controller, self.backend, self.state = controller, backend, state
+        self.sessions = {}
+        self.guider = None
+        self.https_port = None  # set once https is up: plain http then only leads there
+        self.devices = None
+        self.remote = None  # Tailscale
+        self.vendors = None  # camera makers' software
+        self.site = None
+        self.failures = []
+        self.seen = {}  # devices that have had the page: hardware address -> when last heard
+
+    def has_seen_page(self, address: str, now_seeing: bool = False) -> bool:
+        key = self.backend.client_key(address)
+        now = time.monotonic()
+        known = now - self.seen.get(key, -SEEN_SECONDS) < SEEN_SECONDS
+        if known or now_seeing:
+            self.seen[key] = now
+        return known
+
+    def hardware(self, address: str) -> str:
+        """The hardware address of a device on one of our networks, or "" if it cannot be told."""
+        key = self.backend.client_key(address.removeprefix("::ffff:"))
+        return key if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", key) else ""
+
+    def let_online(self, address: str):
+        """Signing in is what gets a device routed to the internet. Not with the default password."""
+        if not self.state.must_change_passwords and self.hardware(address):
+            try:
+                self.backend.grant_internet(self.hardware(address))
+            except NetError as e:
+                log.warning("could not open internet access: %s", e)
+
+    def login(self, body: dict) -> str:
+        now = time.monotonic()
+        self.failures = [t for t in self.failures if now - t < 60]
+        if len(self.failures) >= 5:
+            raise BadRequest("Too many attempts. Wait a minute.")
+        if body.get("username") != "admin" or \
+                not check_password(str(body.get("password", "")), self.state["admin_hash"]):
+            self.failures.append(now)
+            raise BadRequest("Wrong user name or password")
+        token = secrets.token_urlsafe(32)
+        self.sessions = {t: e for t, e in self.sessions.items() if e > now}
+        self.sessions[token] = now + SESSION_SECONDS
+        return token
+
+    def logged_in(self, token: str) -> bool:
+        return self.sessions.get(token, 0) > time.monotonic()
+
+    # -- API -----------------------------------------------------------
+
+    def status(self) -> dict:
+        c = self.controller
+        return {"mode": c.mode, "ssid": c.ssid, "error": c.error,
+                "addresses": self.backend.addresses(),
+                "hostname": self.backend.hostname(),
+                "hotspot_ssid": self.state["hotspot_ssid"],
+                "last_switch": self.state["last_switch"],
+                "lost_timeout": self.state["lost_timeout"],
+                "link": c.link if c.mode == "client" else None,
+                "must_change_passwords": self.state.must_change_passwords}
+
+    def get(self, path: str) -> dict:
+        if path == "/api/ssh":
+            return {"enabled": self.backend.ssh_enabled()}
+        if path == "/api/remote":
+            return self.remote.status()
+        if path == "/api/vendor":
+            return self.vendors.status()
+        if path == "/api/status":
+            return self.status()
+        if path == "/api/site":
+            return self.site.summary()
+        if path == "/api/networks":
+            return {"saved": self.backend.saved_networks(), "nearby": self.controller.scan_cache}
+        if path == "/api/settings":
+            return self.backend.settings()
+        if path == "/api/hotspot":
+            return {"radios": self.backend.radio_options(),
+                    "security_options": list(SECURITY.items()),
+                    "radio": self.state["hotspot_radio"],
+                    "security": self.state["hotspot_security"]}
+        if path == "/api/guide/activity":
+            found = self.guider.activity()
+            found["exposure"] = self.devices.exposure(found["camera"])
+            return found
+        if path == "/api/guide/profiles":
+            return self.guider.profiles()
+        if path == "/api/guide":
+            return self.guider.summary()
+        if path.startswith("/api/guide/since/"):
+            since = path[len("/api/guide/since/"):]
+            return self.guider.summary(int(since) if since.isdigit() else 0)
+        if path == "/api/indi":
+            return self.devices.summary()
+        if path == "/api/indi/catalog":
+            return {"drivers": self.devices.catalog}
+        raise KeyError(path)
+
+    def post(self, path: str, body: dict, token: str = "") -> dict:
+        c, b = self.controller, self.backend
+        if path == "/api/remote":
+            actions = {"connect": self.remote.connect, "disconnect": self.remote.disconnect,
+                       "sign_out": self.remote.sign_out}
+            action = text(body, "action", 1, 20)
+            if action not in actions:
+                raise BadRequest("Unknown action")
+            actions[action]()
+            return {"ok": True}
+        if path == "/api/vendor":
+            self.vendors.load(text(body, "vendor", 1, 10))
+            return {"ok": True}
+        if path == "/api/ssh":
+            enabled = body.get("enabled") is True
+            password = ""
+            if enabled:
+                password = text(body, "current", 1, 128)
+                if not check_password(password, self.state["admin_hash"]):
+                    raise BadRequest("The current password is wrong")
+            b.set_ssh(enabled, password)
+            return {"ok": True}
+        if path == "/api/passwords":
+            admin = text(body, "admin_password", 8, 128)
+            hotspot = wifi_password(text(body, "hotspot_password", 1, 63))
+            if admin == DEFAULT_ADMIN_PASSWORD or hotspot == DEFAULT_HOTSPOT_PASSWORD:
+                raise BadRequest("Choose passwords that differ from the defaults")
+            b.set_hotspot_password(hotspot)
+            if b.ssh_enabled():
+                b.set_ssh_password(admin)
+            self.state.update(admin_hash=hash_password(admin), admin_password_changed=True,
+                              hotspot_password_changed=True)
+            self.sessions.clear()
+            b.revoke_internet()
+            if c.mode == "hotspot":
+                c.post(c.start_hotspot)
+        elif path == "/api/admin_password":
+            if not check_password(text(body, "current", 1, 128), self.state["admin_hash"]):
+                raise BadRequest("The current password is wrong")
+            new = text(body, "new", 8, 128)
+            if new == DEFAULT_ADMIN_PASSWORD:
+                raise BadRequest("Choose a password that differs from the default")
+            if b.ssh_enabled():  # the SSH login is this password
+                b.set_ssh_password(new)
+            self.state.update(admin_hash=hash_password(new))
+            self.sessions = {t: e for t, e in self.sessions.items() if t == token}
+        elif path == "/api/scan":
+            c.post(c.refresh_scan)
+        elif path == "/api/networks":
+            ssid = text(body, "ssid", 1, 32)
+            password = text(body, "password", 0, 63)
+            if password:
+                wifi_password(password)
+            b.save_network(ssid, password, bool(body.get("hidden")))
+            c.network_saved(ssid)
+        elif path == "/api/networks/forget":
+            b.forget_network(text(body, "ssid", 1, 32))
+        elif path == "/api/networks/order":
+            order = body.get("order")
+            if not isinstance(order, list) or not all(isinstance(s, str) for s in order):
+                raise BadRequest("order must be a list of network names")
+            b.order_networks(order)
+        elif path == "/api/switch":
+            action = body.get("mode")
+            if action not in ("hotspot", "client", "toggle"):
+                raise BadRequest("mode must be hotspot, client or toggle")
+            if action != "hotspot" and not b.saved_networks():
+                raise BadRequest("Save a network first")
+            c.post(lambda: c.switch(action))
+        elif path == "/api/hotspot":
+            ssid = text(body, "ssid", 1, 32)
+            password = text(body, "password", 0, 63)
+            radio = body.get("radio", self.state["hotspot_radio"])
+            security = body.get("security", self.state["hotspot_security"])
+            if radio not in [value for value, _ in b.radio_options()]:
+                raise BadRequest("This radio cannot do that")
+            if security not in SECURITY:
+                raise BadRequest("Unknown security type")
+            if password or security != self.state["hotspot_security"]:
+                self.state.update(wpa3_proven=False)  # to be proven again
+            self.state.update(hotspot_radio=radio, hotspot_security=security)
+            if password:
+                if wifi_password(password) == DEFAULT_HOTSPOT_PASSWORD:
+                    raise BadRequest("Choose a password that differs from the default")
+                b.set_hotspot_password(password)
+            self.state.update(hotspot_ssid=ssid)
+            if c.mode == "hotspot":
+                c.post(c.start_hotspot)
+        elif path == "/api/settings":
+            self.apply_settings(body)
+        elif path == "/api/wired":
+            self.apply_wired(body)
+        elif path == "/api/clock":
+            offset = int(number(body, "offset_minutes", -16 * 60, 16 * 60))
+            return self.site.set_clock(number(body, "epoch", 1.7e9, 4.0e9),
+                                       text(body, "zone", 0, 64), offset,
+                                       body.get("auto") is True)
+        elif path.startswith("/api/site/"):
+            self.place(path[len("/api/site/"):], body)
+        elif path == "/api/restore":
+            self.restore(text(body, "current", 1, 128))
+        elif path.startswith("/api/guide/"):
+            return self.guide(path[len("/api/guide/"):], body)
+        elif path.startswith("/api/indi/"):
+            return self.indi(path, body)
+        elif path == "/api/check":
+            return {"checks": b.connectivity()}
+        elif path in ("/api/reboot", "/api/poweroff"):
+            c.post(b.reboot if path == "/api/reboot" else b.poweroff)
+        else:
+            raise KeyError(path)
+        return {"ok": True}
+
+    def guide(self, what: str, body: dict) -> dict:
+        g = self.guider
+
+        if what == "action":
+            g.action(text(body, "action", 1, 30))
+        elif what == "select":
+            g.select(number(body, "x", 0, 20000), number(body, "y", 0, 20000))
+        elif what == "exposure":
+            g.set_exposure(int(number(body, "ms", 10, 60000)))
+        elif what == "frame":
+            return g.frame()
+        elif what == "star":
+            return g.star_image()
+        elif what == "darks":
+            if body.get("cancel") is True:
+                g.cancel_darks()
+            else:
+                low, high = int(number(body, "min_ms", 10, 60000)), int(number(body, "max_ms", 10, 60000))
+                if low > high:
+                    raise BadRequest("The shortest exposure is longer than the longest")
+                g.build_darks(low, high, int(number(body, "frames", 1, 50)))
+        elif what == "dark_clear":
+            g.clear_import()
+        elif what == "dark_file":
+            try:
+                data = base64.b64decode(body["data"], validate=True)
+            except (KeyError, TypeError, ValueError):
+                raise BadRequest("That file could not be read")
+            g.add_dark(data)
+        elif what == "dark_import":
+            return {"message": g.finish_import()}
+        elif what == "settings":
+            return {"settings": g.settings()}
+        elif what == "setting":
+            g.set_setting(text(body, "axis", 1, 10), text(body, "name", 1, 60),
+                          number(body, "value", -100000, 100000))
+        elif what == "profile":
+            action = text(body, "action", 1, 10)
+            if action not in ("select", "new", "copy", "delete"):
+                raise BadRequest("Unknown action")
+            g.change_profile(action, int(number(body, "id", 0, 1000)), text(body, "name", 0, 40).strip())
+        elif what == "setup":
+            link = body.get("link", "pulse")
+            if link not in ("pulse", "st4"):
+                raise BadRequest("link must be pulse or st4")
+            st4 = link == "st4"
+            g.setup(text(body, "camera", 1, 100), text(body, "mount", 0 if st4 else 1, 100),
+                    number(body, "pixel_size", 0.5, 50), int(number(body, "focal_length", 20, 20000)), st4,
+                    text(body, "name", 0, 40).strip() if "name" in body else "",
+                    int(number(body, "binning", 1, 8)) if "binning" in body else 1)
+        else:
+            raise KeyError(what)
+        return {"ok": True}
+
+    def indi(self, path: str, body: dict) -> dict:
+        d = self.devices
+        if path == "/api/indi/driver":
+            actions = {"start": d.start_driver, "stop": d.stop_driver}
+            action = body.get("action")
+            if action not in actions:
+                raise BadRequest("action must be start or stop")
+            actions[action](text(body, "driver", 1, 100))
+            return {"ok": True}
+        device = text(body, "device", 1, 100)
+        if path == "/api/indi/properties":
+            return {"properties": d.properties(device)}
+        if path == "/api/indi/connect":
+            d.connect(device, body.get("connect") is True)
+        elif path == "/api/indi/set":
+            values = body.get("values")
+            if not isinstance(values, dict):
+                raise BadRequest("values must be an object")
+            d.set_property(device, text(body, "property", 1, 100),
+                           {k: text(values, k, 0, 1024) for k in values})
+        elif path == "/api/indi/save":
+            d.save(device)
+        else:
+            raise KeyError(path)
+        return {"ok": True}
+
+    def place(self, what: str, body: dict):
+        site = self.site
+        if what == "gps":
+            site.set_place(number(body, "lat", -90, 90), number(body, "lon", -180, 180),
+                           0 if body.get("elev") is None else number(body, "elev", -500, 9000),
+                           source="phone",
+                           accuracy=round(number(body, "accuracy", 0, 1e7)))
+        elif what == "enter":
+            elevation = 0
+            if body.get("elev") not in (None, ""):
+                try:
+                    elevation = float(text(body, "elev", 0, 10))
+                except ValueError:
+                    raise BadRequest("Elevation is a number of meters")
+                if not -500 <= elevation <= 9000:
+                    raise BadRequest("Elevation runs from -500 to 9000 meters")
+            site.set_place(*parse_coordinates(text(body, "coordinates", 1, 100)), elevation)
+        elif what == "confirm":
+            site.confirm_place()
+        elif what in ("save", "use", "delete"):
+            getattr(site, what + "_site")(text(body, "name", 1, 40))
+        elif what == "resend":
+            site.resend()
+        else:
+            raise KeyError(what)
+
+    def restore(self, current: str):
+        """A complete wipe: nothing anyone has configured survives, as on a new appliance."""
+        if not check_password(current, self.state["admin_hash"]):
+            raise BadRequest("The current password is wrong")
+        # The hotspot password first: if that fails, nothing has changed and no one is
+        # left with a hotspot password they were not told.
+        self.backend.set_hotspot_password(DEFAULT_HOTSPOT_PASSWORD)
+        self.state.reset()
+        self.sessions.clear()
+        self.backend.revoke_internet()
+        self.controller.post(self.finish_restore)
+
+    def finish_restore(self):
+        """Each step on its own: whatever fails, the Pi must still restart into its hotspot."""
+        steps = [self.backend.factory_reset,
+                 lambda: self.state.reset(),  # again: something may have written meanwhile
+                 self.backend.reboot]
+        for step in steps:
+            try:
+                step()
+            except Exception:
+                log.exception("part of restoring defaults failed")
+                if step == self.backend.reboot:
+                    self.controller.start_hotspot()
+
+    def apply_settings(self, body: dict):
+        current = self.backend.settings()
+        for key in ("hostname", "timezone", "locale", "country"):
+            value = text(body, key, 0, 64)
+            if value and value != current.get(key):
+                self.backend.set_setting(key, value)
+        timeout = body.get("lost_timeout")
+        if timeout is not None:
+            if not isinstance(timeout, int) or not 30 <= timeout <= 600:
+                raise BadRequest("Fallback delay must be 30 to 600 seconds")
+            self.state.update(lost_timeout=timeout)
+
+    def apply_wired(self, body: dict):
+        method = body.get("method")
+        if method not in ("auto", "static", "share"):
+            raise BadRequest("method must be auto, static or share")
+        values = {}
+        if method == "static":
+            try:
+                for key in ("address", "address6"):
+                    values[key] = text(body, key, 0, 64)
+                    if values[key]:
+                        ipaddress.ip_interface(values[key])
+                for key in ("gateway", "gateway6"):
+                    values[key] = text(body, key, 0, 64)
+                    if values[key]:
+                        ipaddress.ip_address(values[key])
+                values["dns"] = [str(ipaddress.ip_address(d))
+                                 for d in text(body, "dns", 0, 200).replace(",", " ").split()]
+            except ValueError as e:
+                raise BadRequest(str(e))
+            if not values["address"] and not values["address6"]:
+                raise BadRequest("Enter an IPv6 or IPv4 address, such as fd00::10/64")
+        self.controller.post(lambda: self.backend.set_wired(method, values))
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "cosmostro"
+        sys_version = ""
+        timeout = 20
+
+        def log_message(self, fmt, *args):
+            log.debug("%s " + fmt, self.client_address[0], *args)
+
+        def reply(self, code: int, data: bytes, content_type: str, headers=()):
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "max-age=86400" if content_type.startswith("image/") else "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:")
+            for name, value in headers:
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def json(self, code: int, obj: dict, headers=()):
+            self.reply(code, json.dumps(obj).encode(), "application/json", headers)
+
+        def token(self) -> str:
+            cookie = SimpleCookie(self.headers.get("Cookie", ""))
+            return cookie["session"].value if "session" in cookie else ""
+
+        def foreign_host(self) -> bool:
+            host = self.headers.get("Host", "")
+            if host.startswith("["):
+                return False
+            host = host.rsplit(":", 1)[0].lower().rstrip(".")
+            try:
+                ipaddress.ip_address(host)
+                return False
+            except ValueError:
+                name = app.backend.hostname().lower()
+                return host not in ("", "localhost", name, name + ".local") and not host.endswith(".ts.net")
+
+        def plain(self) -> bool:
+            """True for plain http while there is https to send the browser to."""
+            return app.https_port is not None and not isinstance(self.server, SecureServer)
+
+        def secure_address(self) -> str:
+            host = self.headers.get("Host", "")
+            host = host[:host.find("]") + 1] if host.startswith("[") else host.split(":")[0]
+            if not re.fullmatch(r"[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\]", host):
+                host = app.backend.hostname() + ".local"
+            port = "" if app.https_port == 443 else ":%d" % app.https_port
+            path = self.path if re.fullmatch(r"/[!-~]*", self.path) else "/"
+            return "https://" + host + port + path
+
+        def refused(self) -> bool:
+            if client_allowed(self.client_address[0], app.backend.local_networks()):
+                return False
+            self.json(403, {"error": "Local network access only"})
+            return True
+
+        def do_GET(self):
+            if self.refused():
+                return
+            path = self.path.split("?", 1)[0]
+            # Captive portal: send phones' connectivity probes to the config page.
+            hotspot = app.controller.mode == "hotspot"
+            address = self.client_address[0].removeprefix("::ffff:")
+            if hotspot and self.foreign_host():
+                # Once a device has had the page, tell it the network is fine, or a phone
+                # would keep showing the sign-in sheet or leave the hotspot.
+                if path in PROBES and app.has_seen_page(address):
+                    self.reply(*PROBES[path])
+                else:
+                    self.reply(302, b"", "text/plain", [("Location", app.backend.portal_url() + "welcome")])
+            elif self.plain() and path not in PORTAL_FILES:
+                # Temporary, so that a browser does not remember it if https is ever off.
+                self.reply(302, b"", "text/plain", [("Location", self.secure_address())])
+            elif path in FILES:
+                name, content_type = FILES[path]
+                with open(os.path.join(STATIC, name), "rb") as f:
+                    self.reply(200, f.read(), content_type)
+            elif path.startswith("/api/"):
+                self.api(path, None)
+            else:
+                self.reply(302, b"", "text/plain", [("Location", "/")])
+
+        def do_POST(self):
+            if self.refused():
+                return
+            # A custom header cannot be sent cross-site without permission we never give.
+            if self.headers.get("X-Cosmostro") != "1":
+                return self.json(403, {"error": "Missing request header"})
+            if self.plain() and self.path not in PORTAL_POSTS:
+                return self.json(403, {"error": "Reload the page to use the secure address"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                limit = MAX_BODY
+                if self.path == "/api/guide/dark_file" and app.logged_in(self.token()):
+                    limit = MAX_FRAME
+                if not 0 <= length <= limit:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError
+            except ValueError:
+                return self.json(400, {"error": "Invalid request"})
+            self.api(self.path, body)
+
+        def api(self, path: str, body):
+            try:
+                if path == "/api/portal/done" and body is not None:
+                    # From here this device is told it is online, which closes the phone's
+                    # sign-in window. So only the user asks for it, never a page load.
+                    app.has_seen_page(self.client_address[0].removeprefix("::ffff:"),
+                                      now_seeing=True)
+                    return self.json(200, {"ok": True})
+                if path == "/api/login" and body is not None:
+                    cookie = "session=%s; HttpOnly; SameSite=Strict; Path=/" % app.login(body)
+                    app.let_online(self.client_address[0])
+                    if isinstance(self.server, SecureServer):
+                        cookie += "; Secure"
+                    return self.json(200, {"ok": True}, [("Set-Cookie", cookie)])
+                if path == "/api/portal/login" and body is not None:
+                    # The phone's sign-in window: it gets internet access, not a session.
+                    token = app.login(body)  # first: it replaces the table of sessions
+                    app.sessions.pop(token, None)
+                    if app.state.must_change_passwords:
+                        return self.json(403, {"error": "First change the default passwords: "
+                                                        "open https://192.168.4.1 in your browser"})
+                    app.let_online(self.client_address[0])
+                    return self.json(200, {"ok": True})
+                if not app.logged_in(self.token()):
+                    return self.json(401, {"error": "Log in first"})
+                if app.state.must_change_passwords and path not in ALWAYS:
+                    return self.json(403, {"error": "Change the default passwords first"})
+                if body is None:
+                    return self.json(200, app.get(path))
+                if path == "/api/logout":
+                    app.sessions.pop(self.token(), None)
+                    hardware = app.hardware(self.client_address[0])
+                    if hardware:
+                        app.backend.revoke_internet(hardware)
+                    return self.json(200, {"ok": True})
+                self.json(200, app.post(path, body, self.token()))
+            except (BadRequest, NetError) as e:
+                self.json(400, {"error": str(e)})
+            except KeyError:
+                self.json(404, {"error": "Not found"})
+            except Exception:
+                log.exception("request failed")
+                self.json(500, {"error": "The appliance could not do that"})
+
+    return Handler
+
+
+class DualStackServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+    daemon_threads = True
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
+def make_certificate(folder: str, hostname: str) -> tuple:
+    """A certificate of our own, made once. Browsers only give the phone's position to an
+    https page; they will warn that nobody else vouches for this one."""
+    certificate, key = os.path.join(folder, "tls.crt"), os.path.join(folder, "tls.key")
+    if not (os.path.exists(certificate) and os.path.exists(key)):
+        os.makedirs(folder, exist_ok=True)
+        names = {"cosmostro", "cosmostro.local", hostname, hostname + ".local", "localhost"}
+        alternates = ["DNS:" + n for n in sorted(names)] + ["IP:192.168.4.1", "IP:192.168.5.1",
+                                                            "IP:::1"]
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
+             "ec_paramgen_curve:prime256v1", "-nodes", "-days", "7300",
+             "-subj", "/CN=cosmostro",
+             "-addext", "subjectAltName=" + ",".join(alternates),
+             "-addext", "extendedKeyUsage=serverAuth",
+             "-keyout", key, "-out", certificate],
+            check=True, capture_output=True, timeout=60)
+        os.chmod(key, 0o600)
+    return certificate, key
+
+
+class SecureServer(DualStackServer):
+    def __init__(self, address, handler, certificate: str, key: str, names):
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.load_cert_chain(certificate, key)
+
+        def only_our_names(connection, name, context):
+            # The hotspot's DNS brings every name here. Do not answer for other sites.
+            if name and name.lower() not in names() and not name.lower().endswith(".ts.net"):
+                return ssl.ALERT_DESCRIPTION_UNRECOGNIZED_NAME
+
+        self.context.sni_callback = only_our_names
+        super().__init__(address, handler)
+
+    def finish_request(self, request, client_address):
+        # The handshake happens here, on the connection's own thread.
+        request.settimeout(20)
+        try:
+            with self.context.wrap_socket(request, server_side=True) as secure:
+                super().finish_request(secure, client_address)
+        except OSError as e:  # a browser that has not accepted the certificate yet
+            log.debug("https from %s: %s", client_address[0], e)

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cosmostro</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<h1><img id="logo" src="/logo.jpg" width="220" height="220" alt="cosmostro"></h1>
+<p>You are connected to the telescope's Wi-Fi.</p>
+<p><button type="button" id="leave">Copy the address and close this window</button></p>
+<p class="hint">Android does not let this window open your browser. Sign in first if you want internet, tap this, then paste into your browser.</p>
+<div class="panel">
+<h2>Sign in</h2>
+<p>Sign in to use the internet through the telescope. Controlling the telescope does not need it.</p>
+<form id="signin">
+<input type="hidden" name="username" value="admin">
+<label>Admin password <input name="password" type="password" autocomplete="current-password" required></label>
+<button>Sign in</button>
+</form>
+<p id="signed-in" hidden>Signed in. This device can now use the internet, if the Pi has a connection.</p>
+</div>
+<div class="panel">
+<h2>Control the telescope</h2>
+<p>Open your web browser and go to:</p>
+<p class="address">https://192.168.4.1</p>
+<p class="hint">The first time, the browser warns that it does not know the certificate. Choose to continue.</p>
+</div>
+<div class="panel">
+<h2>Staying connected</h2>
+<p>Tap below to tell your phone to stay on this Wi-Fi. That closes this window.</p>
+<p><button type="button" id="done">Stay on this Wi-Fi and close</button></p>
+</div>
+<p id="message" role="status"></p>
+</div>
+<script src="/welcome.js"></script>
+</body>
+</html>

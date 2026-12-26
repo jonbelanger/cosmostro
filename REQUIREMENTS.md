@@ -50,7 +50,7 @@ It must be fully usable headless: image the card, power it on, and configure it 
 
 ## 5. Web config page
 
-- **W1.** Port 80. Works on a phone, dark theme, loads with no internet (no external fonts or scripts).
+- **W1.** https, with the Pi's own certificate; port 80 redirects to it. Works on a phone, dark theme, loads with no internet (no external fonts or scripts).
 - **W2.** Status: mode, IP addresses, connected network, last switch.
 - **W3.** Wi-Fi and IP settings from section 4.
 - **W4.** Set hostname, timezone and locale.
@@ -102,7 +102,7 @@ It must be fully usable headless: image the card, power it on, and configure it 
   clients connect straight to `indiserver` on 7624, which is IPv4 only.
 - **A13.** The compression relay is kept for drivers that cannot compress. It sends `.fits.fz`, the
   format native compression sends. It is not installed on the appliance; it is a standalone download
-  (`package-relay.sh`), an INDI driver (`indi_zrelay`), licensed LGPL-2.1-or-later.
+  (`package-relay.sh`), an INDI driver (`indi_zrelay`), licensed Apache 2.0.
 - **A14.** The Guide tab builds PHD2 dark libraries on the Pi, or imports darks shot in Ekos.
 - **A10.** Interoperate with every INDI client. The appliance must not depend on the laptop to keep
   devices and guiding running; a sequence stopping when the laptop fails is acceptable.
@@ -115,11 +115,11 @@ It must be fully usable headless: image the card, power it on, and configure it 
 
 ## 8. Out of scope
 
-ASCOM Alpaca, proxy settings, VPN, SSH as a user feature.
+Proxy settings, and VPNs other than Tailscale (W12).
 
 ## 9. Open questions
 
-- Should SSH be available in development images? **(proposed: yes, off in release images)**
+- **Decided:** SSH is off by default, with a switch under System.
 - Which add-on Wi-Fi adapter? It must support access point mode on Linux.
 - PHD2 Guiding Assistant and bad-pixel maps have no remote API: needed?
 - Which INDI and PHD2 versions are the baseline, and which KStars version does the laptop run?

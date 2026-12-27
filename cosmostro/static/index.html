@@ -125,10 +125,19 @@
     <button data-mode="client">Join a saved network</button>
     <button data-mode="hotspot">Use hotspot</button>
     </div>
+    <div class="panel">
+      <h2>Connections</h2>
+      <ul id="connections"></ul>
+      <p class="hint">Who has connected in the last 7 days, or since the Pi started. “Blocked” was refused by the allow list on the System tab.</p>
+    </div>
     <div class="panel" id="usb" hidden>
       <h2>USB ports</h2>
+      <p id="usb-budget" role="status"></p>
+      <meter id="usb-meter" min="0" hidden></meter>
+      <ol id="usb-draws"></ol>
       <dl id="usb-list" class="facts"></dl>
       <p class="hint">USB 3 sockets are the blue ones. Reset is like unplugging and plugging in again, though power stays on: use it when a camera or cable stops answering.</p>
+      <p class="hint">The budget is for 5 V taken from the Pi. “Declared” is the most a device says it will take, not what it is drawing: the Pi cannot measure that. If you have a USB meter, press Set and enter its reading. Devices behind a powered hub are not counted, and 12 V supplies are not seen.</p>
     </div>
     <div class="panel" id="remote" hidden>
       <h2>Remote access</h2>
@@ -385,6 +394,26 @@
       <label>Seconds before falling back to hotspot <input name="lost_timeout" type="number" min="30" max="600"></label>
       <button>Save settings</button>
     </form>
+    </div>
+    <div class="panel">
+      <h2>Network access</h2>
+      <form id="access">
+        <label>Who may reach INDI, Alpaca, the relay, PHD2 and SSH, one address or range on each line
+          <textarea name="entries" rows="8" autocapitalize="none" spellcheck="false"></textarea></label>
+        <button>Save</button>
+        <button type="button" id="access-default">Use the default</button>
+      </form>
+      <p id="access-state" class="hint" role="status"></p>
+      <p class="hint">The default is every private and Tailscale address, and nothing from the internet. This web page is not covered: it has its own login. An IPv6 network with public addresses must be added here.</p>
+    </div>
+    <div class="panel" id="boost" hidden>
+      <h2>USB current limit</h2>
+      <label class="row"><input type="checkbox" role="switch" id="boost-switch" class="slider"> <span id="boost-state">Automatic</span></label>
+      <div id="boost-restart" role="status" hidden>
+        <p class="bad">Restart needed: the change is not in force until the Pi restarts.</p>
+        <button type="button" id="boost-reboot">Restart now</button>
+      </div>
+      <p class="hint">Automatic gives all USB ports together 1.6 A with a 5 V 5 A supply such as the official one, and 600 mA otherwise. On sets <code>usb_max_current_enable=1</code> in config.txt: 1.6 A whatever the supply. A supply that cannot keep up will slow or restart the Pi, which can damage the card. <strong>The Pi must be restarted after changing this.</strong></p>
     </div>
     <div class="panel">
       <h2>System</h2>

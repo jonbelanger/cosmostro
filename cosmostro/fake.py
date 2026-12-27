@@ -52,6 +52,27 @@ class FakeBackend:
 
     ssh = False
 
+    boost = False
+    access = None
+
+    def set_access(self, entries):
+        self.access = entries
+
+    def connections(self):
+        return [{"address": "192.168.4.20", "port": 7624, "blocked": False, "ago": 12},
+                {"address": "192.168.4.20", "port": 443, "blocked": False, "ago": 40},
+                {"address": "203.0.113.50", "port": 22, "blocked": True, "ago": 300}]
+
+    def usb_boost(self):
+        return self.boost
+
+    def usb_boost_pending(self):
+        return self.boost  # it was off when this started
+
+    def set_usb_boost(self, on):
+        self.boost = on
+        self.log.append(("usb boost", on))
+
     def ssh_enabled(self):
         return self.ssh
 
@@ -139,3 +160,21 @@ class FakeBackend:
 
     def poweroff(self):
         self.log.append(("poweroff",))
+
+
+def fake_usb() -> list:
+    """Made-up sockets for --simulate, so the USB panel has something to show."""
+    def socket_(kind, n, *power):
+        return {"kind": kind, "port": "%s (%d)" % (kind, n), "ids": ["1-%d" % n] if power else [],
+                "devices": [name for _, name, _ in power], "drive": False, "overcurrent": 0,
+                "power": [{"id": i, "name": name, "ma": ma} for i, name, ma in power]}
+
+    return [socket_("USB 3", 1, ("03c3:294a", "ASI294MC Pro", 500)),
+            socket_("USB 3", 2, ("03c3:120c", "ASI120MM Mini", 500)),
+            socket_("USB 2", 1, ("067b:2303", "Mount serial cable", 100)),
+            socket_("USB 2", 2, ("03c3:1f10", "ZWO EAF", 100))]
+
+
+def fake_usb_supply(boost: bool = False) -> dict:
+    """A supply not detected as 5 A, so that going over budget can be seen."""
+    return {"limit_ma": 1600 if boost else 600, "volts": 5.08}

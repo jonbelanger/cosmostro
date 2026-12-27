@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
 from ..indiproxy import client_allowed, interface_networks
+from ..netbase import our_name
 from . import MAKER, NAME, VERSION, base, images
 from .base import AlpacaError, BadRequest, DRIVER_ERROR, NOT_CONNECTED, NOT_IMPLEMENTED
 from .camera import Camera
@@ -155,6 +156,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def serve(self, verb):
+        if not our_name(self.headers.get("Host", ""), socket.gethostname()):
+            self.close_connection = True  # DNS rebinding: a web page elsewhere must not move a mount
+            return self.send(403, b"use this appliance's own name or address", "text/plain")
         url = urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         if length > 65536:

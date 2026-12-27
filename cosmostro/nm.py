@@ -13,6 +13,7 @@ import socket
 import subprocess
 import time
 
+from . import access, indiproxy
 from .netbase import HOTSPOT_V4, HOTSPOT_V6, PORTAL_ADDRESS, PORTAL_URL, PROBE_HOSTS, RADIOS, WIRED_V4, WIRED_V6, NetError, countries
 from .state import DEFAULT_HOTSPOT_PASSWORD
 
@@ -51,6 +52,39 @@ def run(*args, check=True, timeout=45) -> str:
 def split_terse(line: str) -> list:
     """Split `nmcli -t` output, where ':' and '\\' inside values are escaped."""
     return [re.sub(r"\\(.)", r"\1", f) for f in re.findall(r"(?:^|:)((?:\\.|[^:\\])*)", line)]
+
+
+BOOT_CONFIG = "/boot/firmware/config.txt"
+USB_BOOST = "usb_max_current_enable"
+USB_BOOST_AT_BOOT = "/run/cosmostro-usb-boost"  # in memory, so a restart of the Pi clears it
+
+
+def usb_boost_in(path: str) -> bool:
+    """Does config.txt ask for the higher USB limit?"""
+    with open(path) as f:
+        found = re.findall(r"^\s*%s\s*=\s*(\d+)" % USB_BOOST, f.read(), re.MULTILINE)
+    return bool(found) and found[-1] != "0"
+
+
+def write_usb_boost(path: str, on: bool):
+    """Set or remove that one line, leaving the rest of config.txt alone."""
+    with open(path, newline="") as f:
+        lines = f.read().splitlines(keepends=True)
+    kept = [line for line in lines if not re.match(r"\s*%s\s*=" % USB_BOOST, line)]
+    if on:
+        if kept and not kept[-1].endswith("\n"):
+            kept[-1] += "\n"
+        sections = [line.strip() for line in kept if line.strip().startswith("[")]
+        if sections and sections[-1] != "[all]":  # or it would apply to some boards only
+            kept.append("[all]\n")
+        kept.append(USB_BOOST + "=1\n")
+    if kept == lines:
+        return
+    with open(path + ".new", "w", newline="") as f:  # a half-written file would not boot
+        f.write("".join(kept))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".new", path)
 
 
 class NMBackend:
@@ -267,6 +301,46 @@ class NMBackend:
         return found.group(1) if found else address
 
     # -- SSH -----------------------------------------------------------
+
+    def usb_boost(self):
+        """True or False, or None on a board that has no such setting."""
+        try:
+            with open("/proc/device-tree/model") as f:
+                if "Raspberry Pi 5" not in f.read():
+                    return None
+            return usb_boost_in(BOOT_CONFIG)
+        except OSError:
+            return None
+
+    def usb_boost_pending(self) -> bool:
+        """Changed since the Pi started, so not yet in force."""
+        try:
+            with open(USB_BOOST_AT_BOOT) as f:
+                return (f.read() == "1") != usb_boost_in(BOOT_CONFIG)
+        except OSError:
+            return False
+
+    def set_usb_boost(self, on: bool):
+        try:
+            if not os.path.exists(USB_BOOST_AT_BOOT):
+                with open(USB_BOOST_AT_BOOT, "w") as f:
+                    f.write("1" if usb_boost_in(BOOT_CONFIG) else "0")
+            write_usb_boost(BOOT_CONFIG, on)
+        except OSError as e:
+            log.warning("could not write %s: %s", BOOT_CONFIG, e)
+            raise NetError("The boot settings could not be written")
+
+    def set_access(self, entries: list):
+        """Who may reach everything but the web page: the firewall, then our own programs."""
+        run("nft", access.ruleset(entries))
+        with open(indiproxy.ALLOW_FILE + ".new", "w") as f:
+            json.dump(entries, f)
+        os.chmod(indiproxy.ALLOW_FILE + ".new", 0o644)  # the drivers run as another user
+        os.replace(indiproxy.ALLOW_FILE + ".new", indiproxy.ALLOW_FILE)
+
+    def connections(self) -> list:
+        return access.connections(run("nft", "-j", "list", "table", "inet", "cosmostro_access",
+                                      check=False))
 
     def ssh_enabled(self) -> bool:
         return run("systemctl", "is-enabled", "ssh", check=False).strip() == "enabled"

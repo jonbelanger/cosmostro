@@ -1,5 +1,7 @@
 """Shared by the real and simulated backends."""
 
+import ipaddress
+
 PORTAL_URL = "http://192.168.4.1/"
 # Hotspot radio settings, "band:channel:width". Only channels that need no radar check:
 # an access point may not start on those. Security: nothing older than WPA2 with AES.
@@ -35,6 +37,21 @@ def countries(path: str = "/usr/share/zoneinfo/iso3166.tab") -> list:
     except OSError:
         return [["US", "United States"]]
     return sorted((row[:2] for row in rows if len(row) > 1), key=lambda row: row[1])
+
+
+def our_name(host: str, hostname: str) -> bool:
+    """Is this Host header an address, or a name this appliance can go by? A page from elsewhere
+    can point its own name at us, but not use one of these."""
+    if host.startswith("["):
+        return True
+    host = host.rsplit(":", 1)[0].lower().rstrip(".")
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        name = hostname.lower()
+        names = ("", "localhost", name) + tuple(name + s for s in (".local", ".lan", ".home", ".home.arpa"))
+        return host in names or host.endswith(".ts.net")
 
 
 class NetError(Exception):

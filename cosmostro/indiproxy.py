@@ -161,11 +161,22 @@ class Rewriter:
         return bytes(out)
 
 
-def client_allowed(address: str, local_networks: list) -> bool:
-    """Only local peers: a global IPv6 address must share a subnet with this machine."""
+ALLOW_FILE = "/etc/cosmostro-allow.json"  # the list from the page, where there is one
+
+
+def client_allowed(address: str, local_networks: list, listed: bool = True) -> bool:
+    """Only the allow list, if the appliance has written one and listed is True. Otherwise only
+    local peers: a global IPv6 address must share a subnet with this machine."""
     ip = ipaddress.ip_address(address.split("%")[0])
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
+    if listed:
+        try:
+            with open(ALLOW_FILE) as f:
+                allowed = json.load(f)
+            return ip.is_loopback or any(ip in ipaddress.ip_network(n) for n in allowed)
+        except (OSError, ValueError, TypeError):
+            pass
     if ip.is_loopback or ip.is_link_local or ip.is_private:
         return True
     return any(ip in ipaddress.ip_network(n, strict=False) for n in local_networks)

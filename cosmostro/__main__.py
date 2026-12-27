@@ -6,9 +6,10 @@ import os
 import signal
 import threading
 
-from . import hw, indiproxy
+from . import access, hw, indiproxy
 from .controller import Controller
 from .devices import Devices, load_catalog
+from .health import Health
 from .phd2 import Guider, restart_phd2
 from .skysite import SkySite
 from .state import State
@@ -48,6 +49,9 @@ def main():
     app = App(controller, backend, state)
     server = DualStackServer((host, port), make_handler(app))
     if args.simulate:
+        from .fake import fake_usb, fake_usb_supply
+        app.health = Health(usb=fake_usb, supply=lambda: fake_usb_supply(backend.boost))
+        app.reset_usb = lambda ids: None
         from .fakeindi import CATALOG, FakeIndi
         indi = FakeIndi()
         running = os.path.join(os.path.dirname(state.path) or ".", "indi-running.json")
@@ -82,6 +86,10 @@ def main():
     phd2_6 = indiproxy.listen(host, 14400 if args.simulate else args.phd2_port, False)
     threading.Thread(target=indiproxy.serve, daemon=True,
                      args=(phd2_6, app.guider.address, backend.local_networks, False)).start()
+    try:  # the firewall, before anything else is served
+        backend.set_access(access.DEFAULT if state["allow"] is None else state["allow"])
+    except Exception as e:
+        logging.error("the allow list is not in force: %s", e)
     stop = threading.Event()
     manager = threading.Thread(target=controller.run, args=(stop,), daemon=True)
     manager.start()

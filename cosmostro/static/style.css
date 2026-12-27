@@ -230,3 +230,6 @@ form#login, form#passwords { padding: .25rem .9rem .75rem; }
 #below #info-box { grid-column: 1; grid-row: auto; justify-self: center; font-size: .85rem; gap: 1rem; }
 #usb-list dd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem; }
 #usb-list button { margin: 0; }
+#usb-meter { width: 100%; }
+#access textarea { width: 100%; box-sizing: border-box; font-family: monospace; }
+#connections { overflow-wrap: anywhere; }

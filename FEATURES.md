@@ -160,6 +160,9 @@ Stock KStars works as an INDI client and can use the Pi's PHD2. These fixes are 
 - Name the unit: page heading, hostname and hotspot name together
 - Health: power supply, temperature, card space, Wi-Fi, cable, USB sockets
 - List of what is in each USB port (Pi 5)
+- USB power budget (Pi 5): what the devices declare, or what you measured, against the Pi's shared
+  limit, with a warning when over it, and the voltage coming into the Pi
+- Switch to force the higher USB current limit (`usb_max_current_enable`, Pi 5); needs a restart, and the page says so until then
 - **Reset** a USB port without unplugging: refused while PHD2 is working, or for a port holding a
   drive
 - Download diagnostics, with passwords, locations and account names left out 🧪
@@ -173,6 +176,9 @@ Stock KStars works as an INDI client and can use the Pi's PHD2. These fixes are 
 - Default passwords must be changed before anything else works
 - Admin password change; sessions end after 12 hours; repeated wrong passwords are slowed
 - Web page, Alpaca and relay serve only local and Tailscale addresses
+- Allow list for INDI, Alpaca, the relay, PHD2 and SSH, enforced by the firewall; private and
+  Tailscale addresses by default
+- List of the addresses that connected, and those refused
 - SSH off by default, switched on from the page with the admin password
 - **INDI and Alpaca have no passwords.** Do not expose the Pi to the internet
 

@@ -47,6 +47,8 @@ class State:
             "clock": {},  # time zone from the phone, and the power-on it set the clock in
             "site": None,  # where the telescope is now
             "sites": [],  # places saved by name
+            "allow": None,  # who may reach the services without a password; None: the default
+            "usb_ma": {},  # "vendor:product" -> mA the owner measured, used instead of the declared
         }
         self.defaults = dict(self.data)
         if os.path.exists(path):

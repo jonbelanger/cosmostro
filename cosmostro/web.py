@@ -15,11 +15,11 @@ import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import diagnostics
+from . import access, diagnostics
 from .devices import GUIDING_HOLDS
 from .health import Health, reset_usb
 from .indiproxy import client_allowed
-from .netbase import NetError, SECURITY
+from .netbase import NetError, SECURITY, our_name
 from .skysite import parse_coordinates
 from .state import (DEFAULT_ADMIN_PASSWORD, DEFAULT_HOTSPOT_PASSWORD, check_password,
                     hash_password)
@@ -102,7 +102,7 @@ class App:
         self.site = None
         self.health = Health()
         self.reset_usb = reset_usb
-        self.failures = []
+        self.failures = []  # (when, from where, was it local)
         self.seen = {}  # devices that have had the page: hardware address -> when last heard
 
     def has_seen_page(self, address: str, now_seeing: bool = False) -> bool:
@@ -126,14 +126,18 @@ class App:
             except NetError as e:
                 log.warning("could not open internet access: %s", e)
 
-    def login(self, body: dict) -> str:
+    def login(self, body: dict, address: str = "") -> str:
         now = time.monotonic()
-        self.failures = [t for t in self.failures if now - t < 60]
-        if len(self.failures) >= 5:
+        local = not address or client_allowed(address, self.backend.local_networks(), listed=False)
+        self.failures = [f for f in self.failures if now - f[0] < 60]
+        # Per address, so a stranger cannot lock the owner out; and a ceiling on strangers
+        # together, who may have many addresses.
+        if sum(f[1] == address for f in self.failures) >= 5 \
+                or not local and sum(not f[2] for f in self.failures) >= 20:
             raise BadRequest("Too many attempts. Wait a minute.")
         if body.get("username") != "admin" or \
                 not check_password(str(body.get("password", "")), self.state["admin_hash"]):
-            self.failures.append(now)
+            self.failures.append((now, address, local))
             raise BadRequest("Wrong user name or password")
         token = secrets.token_urlsafe(32)
         self.sessions = {t: e for t, e in self.sessions.items() if e > now}
@@ -148,24 +152,57 @@ class App:
     def unit_name(self) -> str:
         return self.state["unit_name"] or self.backend.hostname()
 
-    def overview(self) -> dict:
+    def overview(self, stranger: bool = False) -> dict:
         """Shown before signing in: a name, lamps and warnings. No settings, nothing to change."""
+        if stranger:  # from the internet and not signed in: only the name
+            return {"name": self.unit_name(), "health": [], "usb": [], "usb_budget": None,
+                    "devices": [], "warnings": [], "mount": None}
         health = [dict(item) for item in self.health.report()]
         for item in health:  # what the radio is doing, without saying which network
             if item["id"] == "wlan0" and item["level"] == "ok":
                 item["text"] = {"hotspot": "Hotspot", "client": "Wi-Fi"}.get(self.controller.mode, item["text"])
-        sockets = [{k: s[k] for k in ("kind", "port", "devices")} for s in self.health.usb()]
-        found = {"name": self.unit_name(), "health": health, "usb": sockets, "devices": [],
-                 "warnings": []}
+        sockets, budget, warnings = self.usb_budget()
+        if budget and budget.get("limit_ma"):  # the lamp beside power and temperature
+            used, limit = budget["used_ma"], budget["limit_ma"]
+            health.append({"id": "usb", "level": "bad" if used > limit else "wait" if used > 0.8 * limit else "ok",
+                           "text": "USB %d/%d mA" % (used, limit)})
+        found = {"name": self.unit_name(), "health": health, "usb": sockets, "usb_budget": budget,
+                 "devices": [], "warnings": warnings}
         if self.devices:
             found["devices"] = self.devices.lights()
-            found["warnings"] = self.devices.warnings()
+            found["warnings"] = warnings + self.devices.warnings()
             holder = self.guiding_camera()
             for device in found["devices"]:
                 if device["name"] == holder:
                     device["use"] = "PHD2"
         found["mount"] = self.site.mount_reading() if self.site else None
         return found
+
+    def usb_budget(self) -> tuple:
+        """The sockets, the total they could draw against what the Pi gives, and warnings."""
+        measured, sockets, tripped = self.state["usb_ma"], [], []
+        for socket_ in self.health.usb():
+            power = [{**d, "measured": d["id"] in measured, "ma": measured.get(d["id"], d["ma"])}
+                     for d in socket_.get("power", [])]
+            sockets.append({**{k: socket_[k] for k in ("kind", "port", "devices")}, "power": power})
+            if socket_.get("overcurrent"):
+                tripped.append(socket_["port"])
+        if not sockets:
+            return sockets, None, []
+        budget = {**self.health.supply(), "used_ma": sum(d["ma"] for s in sockets for d in s["power"])}
+        warnings = []
+        if budget.get("limit_ma") and budget["used_ma"] > budget["limit_ma"]:
+            over = budget["used_ma"] - budget["limit_ma"]
+            draws = sorted((d for s in sockets for d in s["power"] if d["ma"]), key=lambda d: -d["ma"])
+            enough = [d for d in draws if d["ma"] >= over]
+            warnings.append("USB power is over budget by %d mA (%d of %d). Biggest draws: %s. %s" % (
+                over, budget["used_ma"], budget["limit_ma"],
+                ", ".join("%s %d mA" % (d["name"], d["ma"]) for d in draws[:3]),
+                "Moving %s to a powered hub would fix it." % enough[-1]["name"] if enough
+                else "Move more than one device to a powered hub."))
+        if tripped:
+            warnings.append("USB power was cut for drawing too much since start: " + ", ".join(tripped))
+        return sockets, budget, warnings
 
     def reset_socket(self, port: str):
         socket_ = next((s for s in self.health.usb() if s["port"] == port), None)
@@ -206,6 +243,13 @@ class App:
     def get(self, path: str) -> dict:
         if path == "/api/ssh":
             return {"enabled": self.backend.ssh_enabled()}
+        if path == "/api/access":
+            entries = self.state["allow"]
+            return {"entries": access.DEFAULT if entries is None else entries, "default": entries is None}
+        if path == "/api/connections":
+            return {"connections": self.backend.connections()}
+        if path == "/api/usb/boost":
+            return {"enabled": self.backend.usb_boost(), "restart_needed": self.backend.usb_boost_pending()}
         if path == "/api/remote":
             return self.remote.status()
         if path == "/api/vendor":
@@ -244,6 +288,30 @@ class App:
         c, b = self.controller, self.backend
         if path == "/api/usb/reset":
             self.reset_socket(text(body, "port", 1, 20))
+            return {"ok": True}
+        if path == "/api/access":  # no "entries": back to the default
+            entries = body.get("entries")
+            if entries is not None:
+                try:
+                    entries = access.normalize(entries)
+                except ValueError as e:
+                    raise BadRequest(str(e))
+            b.set_access(access.DEFAULT if entries is None else entries)
+            self.state.update(allow=entries)
+            return {"ok": True}
+        if path == "/api/usb/boost":
+            if b.usb_boost() is None:
+                raise BadRequest("This board has no such setting")
+            b.set_usb_boost(body.get("enabled") is True)
+            return {"ok": True}
+        if path == "/api/usb/measured":  # no "ma": back to what the device declares
+            ident = text(body, "id", 9, 9)
+            if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", ident):
+                raise BadRequest("Unknown device")
+            measured = {k: v for k, v in self.state["usb_ma"].items() if k != ident}
+            if body.get("ma") is not None:
+                measured[ident] = int(number(body, "ma", 0, 5000))
+            self.state.update(usb_ma=measured)
             return {"ok": True}
         if path == "/api/remote":
             actions = {"connect": self.remote.connect, "disconnect": self.remote.disconnect,
@@ -494,6 +562,7 @@ class App:
     def finish_restore(self):
         """Each step on its own: whatever fails, the Pi must still restart into its hotspot."""
         steps = [self.backend.factory_reset,
+                 lambda: self.backend.usb_boost() and self.backend.set_usb_boost(False),
                  lambda: self.state.reset(),  # again: something may have written meanwhile
                  self.backend.reboot]
         for step in steps:
@@ -571,7 +640,12 @@ def make_handler(app: App):
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "max-age=86400" if content_type.startswith("image/") else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; "
+                             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
             for name, value in headers:
                 self.send_header(name, value)
             self.end_headers()
@@ -585,16 +659,7 @@ def make_handler(app: App):
             return cookie["session"].value if "session" in cookie else ""
 
         def foreign_host(self) -> bool:
-            host = self.headers.get("Host", "")
-            if host.startswith("["):
-                return False
-            host = host.rsplit(":", 1)[0].lower().rstrip(".")
-            try:
-                ipaddress.ip_address(host)
-                return False
-            except ValueError:
-                name = app.backend.hostname().lower()
-                return host not in ("", "localhost", name, name + ".local") and not host.endswith(".ts.net")
+            return not our_name(self.headers.get("Host", ""), app.backend.hostname())
 
         def plain(self) -> bool:
             """True for plain http while there is https to send the browser to."""
@@ -609,8 +674,14 @@ def make_handler(app: App):
             path = self.path if re.fullmatch(r"/[!-~]*", self.path) else "/"
             return "https://" + host + port + path
 
+        def local(self) -> bool:
+            return client_allowed(self.client_address[0], app.backend.local_networks(), listed=False)
+
         def refused(self) -> bool:
-            if client_allowed(self.client_address[0], app.backend.local_networks()):
+            # https is open to all, once the passwords are no longer the ones everybody knows.
+            if isinstance(self.server, SecureServer) and not app.state.must_change_passwords:
+                return False
+            if self.local():
                 return False
             self.json(403, {"error": "Local network access only"})
             return True
@@ -656,6 +727,9 @@ def make_handler(app: App):
             # A custom header cannot be sent cross-site without permission we never give.
             if self.headers.get("X-Cosmostro") != "1":
                 return self.json(403, {"error": "Missing request header"})
+            origin = self.headers.get("Origin")
+            if origin and origin.split("//", 1)[-1].lower() != self.headers.get("Host", "").lower():
+                return self.json(403, {"error": "Request from another site"})
             if self.plain() and self.path not in PORTAL_POSTS:
                 return self.json(403, {"error": "Reload the page to use the secure address"})
             try:
@@ -674,6 +748,9 @@ def make_handler(app: App):
 
         def api(self, path: str, body):
             try:
+                # A page from elsewhere whose name was pointed at us (DNS rebinding).
+                if self.foreign_host():
+                    return self.json(403, {"error": "Use this appliance's own name or address"})
                 if path == "/api/portal/done" and body is not None:
                     # From here this device is told it is online, which closes the phone's
                     # sign-in window. So only the user asks for it, never a page load.
@@ -681,14 +758,14 @@ def make_handler(app: App):
                                       now_seeing=True)
                     return self.json(200, {"ok": True})
                 if path == "/api/login" and body is not None:
-                    cookie = "session=%s; HttpOnly; SameSite=Strict; Path=/" % app.login(body)
+                    cookie = "session=%s; HttpOnly; SameSite=Strict; Path=/" % app.login(body, self.client_address[0])
                     app.let_online(self.client_address[0])
                     if isinstance(self.server, SecureServer):
                         cookie += "; Secure"
                     return self.json(200, {"ok": True}, [("Set-Cookie", cookie)])
                 if path == "/api/portal/login" and body is not None:
                     # The phone's sign-in window: it gets internet access, not a session.
-                    token = app.login(body)  # first: it replaces the table of sessions
+                    token = app.login(body, self.client_address[0])  # first: it replaces the table of sessions
                     app.sessions.pop(token, None)
                     if app.state.must_change_passwords:
                         return self.json(403, {"error": "First change the default passwords: "
@@ -696,7 +773,7 @@ def make_handler(app: App):
                     app.let_online(self.client_address[0])
                     return self.json(200, {"ok": True})
                 if path == "/api/overview" and body is None:
-                    return self.json(200, app.overview())
+                    return self.json(200, app.overview(not self.local() and not app.logged_in(self.token())))
                 if not app.logged_in(self.token()):
                     return self.json(401, {"error": "Log in first"})
                 if app.state.must_change_passwords and path not in ALWAYS:

@@ -141,6 +141,67 @@ $("#ssh-on").onsubmit = (event) => {
   }, "SSH is on");
 };
 
+async function showBoost() {
+  const { enabled, restart_needed } = await api("usb/boost");
+  $("#boost-restart").hidden = !restart_needed;
+  $("#boost").hidden = enabled === null;
+  $("#boost-switch").checked = enabled;
+  $("#boost-state").textContent = enabled ? "On: 1.6 A forced" : "Automatic";
+}
+document.querySelector('[data-tab="device"]').addEventListener("click", () => showBoost().catch((e) => say(e.message, true)));
+$("#boost-switch").onchange = (event) => {
+  const enabled = event.target.checked;
+  if (enabled && !confirm("Force 1.6 A for USB? Only do this if your power supply can give 5 A at 5 V.")) {
+    event.target.checked = false;
+    return;
+  }
+  act(async () => { try { await api("usb/boost", { enabled }); } finally { await showBoost(); } },
+      "Saved. Restart the Pi for it to take effect.");
+};
+
+const SERVICES = { 22: "SSH", 53: "DNS", 80: "Web", 443: "Web", 4400: "PHD2", 7624: "INDI", 7626: "Relay", 11111: "Alpaca" };
+
+function ago(seconds) {
+  if (seconds < 90) return "just now";
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
+  return seconds < 129600 ? `${Math.round(seconds / 3600)} h ago` : `${Math.round(seconds / 86400)} days ago`;
+}
+
+// One line for each address: what it used, and what it was refused.
+async function showConnections() {
+  const { connections } = await api("connections");
+  const byAddress = new Map();
+  for (const c of connections) {
+    const found = byAddress.get(c.address) || { used: new Set(), refused: new Set(), ago: c.ago };
+    (c.blocked ? found.refused : found.used).add(SERVICES[c.port] || `port ${c.port}`);
+    byAddress.set(c.address, found);
+  }
+  $("#connections").replaceChildren(...[...byAddress].map(([address, c]) => {
+    const parts = [address, [...c.used].join(", "), c.refused.size ? `Blocked: ${[...c.refused].join(", ")}` : "", ago(c.ago)];
+    return element("li", parts.filter(Boolean).join(" · "));
+  }));
+  if (!byAddress.size) $("#connections").replaceChildren(element("li", "None yet"));
+}
+document.querySelector('[data-tab="status"]').addEventListener("click", () => showConnections().catch((e) => say(e.message, true)));
+setInterval(() => { if ($("#connections").offsetParent) showConnections().catch(() => {}); }, 5000);
+
+async function showAccess() {
+  const found = await api("access");
+  $("#access").entries.value = found.entries.join("\n");
+  $("#access-state").textContent = found.default ? "Using the default." : "Using your own list.";
+}
+document.querySelector('[data-tab="device"]').addEventListener("click", () => showAccess().catch((e) => say(e.message, true)));
+function saveAccess(entries) {
+  act(async () => { await api("access", { entries }); await showAccess(); }, "Saved. It applies to new connections.");
+}
+$("#access").onsubmit = (event) => {
+  event.preventDefault();
+  saveAccess(event.target.entries.value.split(/[\s,]+/).filter(Boolean));
+};
+$("#access-default").onclick = () => saveAccess(null);
+
+$("#boost-reboot").onclick = () => $("#reboot").click();  // asks first
+
 function element(tag, text, onclick) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -300,7 +361,8 @@ function drawMount() {
 setInterval(drawMount, 1000);
 
 // Redrawn only when something changes, so a tap is not swallowed.
-function drawSockets(sockets) {
+function drawSockets(sockets, budget) {
+  drawBudget(sockets, budget);
   const list = $("#usb-list");
   if (list.dataset.key === JSON.stringify(sockets)) return;
   list.dataset.key = JSON.stringify(sockets);
@@ -315,6 +377,43 @@ function drawSockets(sockets) {
     }
     return [element("dt", s.port), row];
   }));
+}
+
+// Every device that draws on the Pi, biggest first.
+function drawDraws(sockets, over) {
+  const list = $("#usb-draws");
+  const key = JSON.stringify([sockets, over]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  const draws = sockets.flatMap((s) => s.power.map((d) => ({ ...d, port: s.port }))).sort((a, b) => b.ma - a.ma);
+  list.className = over ? "bad" : "";
+  list.replaceChildren(...draws.map((d) => {
+    const li = element("li", `${d.ma} mA · ${d.name} · ${d.port} · ${d.measured ? "measured" : "declared"} `);
+    li.append(element("button", "Set", () => setMeasured(d)));
+    return li;
+  }));
+}
+
+function drawBudget(sockets, budget) {
+  if (!budget) return;
+  const { used_ma: used, limit_ma: limit, volts } = budget;
+  drawDraws(sockets, limit && used > limit);
+  $("#usb-budget").className = limit && used > limit ? "bad" : "";
+  const meter = $("#usb-meter");
+  meter.hidden = !limit;
+  Object.assign(meter, { max: limit || 1, high: (limit || 1) * 0.8, optimum: 0, value: used });
+  const parts = [limit ? `${used} of ${limit} mA, ${limit - used < 0 ? `${used - limit} over` : `${limit - used} spare`}`
+                       : `${used} mA, limit unknown`];
+  if (volts) parts.push(`${volts.toFixed(2)} V into the Pi`);
+  $("#usb-budget").textContent = parts.join(" · ");
+}
+
+function setMeasured(d) {
+  const answer = prompt(`Current ${d.name} really draws, in mA. Leave blank to use what it declares.`,
+                        d.measured ? d.ma : "");
+  if (answer === null) return;
+  const ma = answer.trim() === "" ? null : Number(answer);
+  act(async () => { await api("usb/measured", { id: d.id, ma }); await refreshOverview(); }, "Saved");
 }
 
 // Who this is and whether it is well: shown even before signing in.
@@ -350,7 +449,7 @@ async function refreshOverview() {
   }).filter(Boolean);
   $("#health").replaceChildren(...found.health.map((h) => item(h.level, short(h))), ...sockets);
   $("#usb").hidden = !found.usb.length;
-  drawSockets(found.usb);
+  drawSockets(found.usb, found.usb_budget);
   // Connected first. "ZWO CCD ASI294MC Pro" is the ASI294MC Pro to its owner.
   const devices = [...found.devices].sort((a, b) => (a.state === "off") - (b.state === "off") || a.name.localeCompare(b.name));
   $("#lamps").replaceChildren(...devices.map((d) => {
@@ -363,7 +462,7 @@ async function refreshOverview() {
   $("#info-box").hidden = !found.health.length && !found.devices.length;
   $("#devices-part").hidden = !found.devices.length;
   fitName();
-  const warnings = [...found.health.filter((h) => h.level === "bad").map((h) => h.text), ...found.warnings];
+  const warnings = [...found.health.filter((h) => h.level === "bad" && h.id !== "usb").map((h) => h.text), ...found.warnings];
   $("#warnings").replaceChildren(...warnings.map((w) => {
     const p = element("p", w);
     p.className = "bad";

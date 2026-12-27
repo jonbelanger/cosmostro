@@ -86,8 +86,10 @@ ASCOM Alpaca (port 11111, discovery over IPv4 and IPv6). It is an INDI driver,
   only. The values themselves have not been measured from flat frames.
 - Not offered: dome, cover/calibrator, switches, weather and safety monitor.
 
-Alpaca and INDI have no passwords. Only local and Tailscale addresses are served Alpaca; INDI is
-open to anything that can reach the Pi. Do not expose the Pi to the internet.
+Alpaca, INDI and PHD2 have no passwords. The Pi's firewall lets only the addresses on the allow
+list (System tab) reach them, the relay and SSH: by default, private and Tailscale addresses. The
+web page over https is open to any address once the default passwords are changed. See
+[SECURITY.md](SECURITY.md).
 
 ## Licence
 

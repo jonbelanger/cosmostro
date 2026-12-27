@@ -44,6 +44,50 @@ def read_links(sys="/sys") -> dict:
             for name in ("wlan0", "eth0") if os.path.isdir(f"{sys}/class/net/{name}")}
 
 
+def read_usb_supply() -> dict:
+    """What the Pi 5 gives all its USB sockets together, and the voltage coming into the Pi.
+    None where it cannot be told. No Pi measures the current or voltage of a single socket."""
+    def ask(*args):
+        try:
+            return subprocess.run(["vcgencmd", *args], capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    high = ask("get_config", "usb_max_current_enable").partition("=")[2]
+    try:  # "EXT5V_V volt(24)=5.13000000V"
+        volts = float(ask("pmic_read_adc", "EXT5V_V").split("=")[1].rstrip("V"))
+    except (IndexError, ValueError):
+        volts = None
+    return {"limit_ma": {"0": 600, "1": 1600}.get(high), "volts": volts}
+
+
+def usb_power(devices: str, sides: list) -> list:
+    """What draws on the Pi through one socket: {id, name, ma}, ma being the most the device
+    says it will take. What hangs off a hub with a supply of its own does not count."""
+    def self_powered_hub(device):
+        try:
+            return (_line(f"{devices}/{device}/bDeviceClass") == "09"
+                    and int(_line(f"{devices}/{device}/bmAttributes"), 16) & 0x40 != 0)
+        except ValueError:
+            return False
+
+    others, hubs = [], []
+    for side in sides:  # a blue socket's two speeds
+        hubs.append([])
+        for device in side:
+            parts = device.split(".")
+            if any(self_powered_hub(".".join(parts[:n])) for n in range(1, len(parts))):
+                continue
+            path = f"{devices}/{device}"
+            ident = "%s:%s" % (_line(f"{path}/idVendor"), _line(f"{path}/idProduct"))
+            declared = _line(f"{path}/bMaxPower").removesuffix("mA")
+            found = {"id": ident, "name": _line(f"{path}/product") or ident,
+                     "ma": int(declared) if declared.isdigit() else 0}
+            (hubs[-1] if _line(f"{path}/bDeviceClass") == "09" else others).append(found)
+    # A USB 3 hub shows up once on each side but is fed once.
+    return others + max(hubs, key=lambda found: sum(d["ma"] for d in found), default=[])
+
+
 def read_usb(sys="/sys") -> list:
     """The four sockets of a Pi 5, and what is in each. A blue one is a port of two buses at
     once, its USB 2 and its USB 3, which the kernel pairs as "peer". Other boards: none."""
@@ -73,6 +117,7 @@ def read_usb(sys="/sys") -> list:
             number = port.rsplit("port", 1)[1]
             ids = [f"{bus}-{number}"]
             found = plugged(ids[0])
+            ports = [port]
             kind = "USB 2"
             if os.path.exists(f"{port}/peer"):
                 kind = "USB 3"
@@ -80,9 +125,13 @@ def read_usb(sys="/sys") -> list:
                 other_bus, other_number = other[3:].split("-port")
                 ids.insert(0, f"{other_bus}-{other_number}")
                 found = plugged(ids[0]) + found
+                ports.append(os.path.realpath(f"{port}/peer"))
+            tripped = [_line(f"{p}/over_current_count") for p in ports]
             counted[kind] = counted.get(kind, 0) + 1
             sockets.append({"kind": kind, "port": "%s (%d)" % (kind, counted[kind]), "devices": found,
-                            "ids": [i for i in ids if below(i)], "drive": any(drive(i) for i in ids)})
+                            "ids": [i for i in ids if below(i)], "drive": any(drive(i) for i in ids),
+                            "power": usb_power(devices, [below(i) for i in ids]),
+                            "overcurrent": max((int(n) for n in tripped if n.isdigit()), default=0)})
     return sorted(sockets, key=lambda s: (s["kind"] != "USB 3", s["port"]))
 
 
@@ -107,10 +156,16 @@ def reset_usb(ids: list, sys="/sys", wait: float = 2):
 
 class Health:
     def __init__(self, throttled=read_throttled, temperature=read_temperature, free=read_free,
-                 links=read_links, usb=read_usb):
+                 links=read_links, usb=read_usb, supply=read_usb_supply):
+        self._supply, self._supply_found, self._supply_at = supply, {}, float("-inf")
         self.throttled, self.temperature, self.free = throttled, temperature, free
         self.links, self.usb = links, usb
         self._found, self._at = [], float("-inf")
+
+    def supply(self) -> dict:
+        if time.monotonic() - self._supply_at >= 5:
+            self._supply_found, self._supply_at = self._supply(), time.monotonic()
+        return self._supply_found
 
     def report(self) -> list:
         """One {id, level, text} for each thing that can be told. level: ok, wait or bad."""

@@ -33,6 +33,11 @@ from cosmostro.phd2 import average, clipped_warning, write_dark_library
 from cosmostro.netbase import NetError
 from cosmostro import diagnostics
 from cosmostro.health import Health, read_usb, reset_usb
+from cosmostro.nm import usb_boost_in, write_usb_boost
+from cosmostro import access
+from cosmostro.indiproxy import client_allowed
+from cosmostro.netbase import our_name
+from cosmostro.web import BadRequest
 from cosmostro.skysite import SkySite
 
 
@@ -399,6 +404,86 @@ class OverviewTests(Base):
             self.assertEqual(400, self.call("POST", "/api/usb/reset", {"port": "USB 3 (1)"})[0].status)
         self.assertEqual(["2-1"], reset)
 
+    def test_the_allow_list(self):
+        self.assertEqual(401, self.call("GET", "/api/connections")[0].status)
+        self.change_passwords()
+        found = json.loads(self.call("GET", "/api/access")[1])
+        self.assertEqual((access.DEFAULT, True), (found["entries"], found["default"]))
+        self.assertEqual(200, self.call("POST", "/api/access", {"entries": ["192.168.4.7", "2001:db8::/64"]})[0].status)
+        self.assertEqual(["192.168.4.7/32", "2001:db8::/64"], self.net.access)
+        for bad in (["1.2.3.4; flush ruleset"], "10.0.0.0/8", ["fe80::1%eth0"]):
+            self.assertEqual(400, self.call("POST", "/api/access", {"entries": bad})[0].status)
+        self.assertEqual(200, self.call("POST", "/api/access", {})[0].status)
+        self.assertEqual(access.DEFAULT, self.net.access)
+
+    def test_our_own_programs_follow_the_list(self):
+        path = os.path.join(self.dir.name, "allow.json")
+        with open(path, "w") as f:
+            json.dump(["192.168.4.7/32"], f)
+        with mock.patch("cosmostro.indiproxy.ALLOW_FILE", path):
+            self.assertEqual([True, False, True], [client_allowed(a, []) for a in
+                                                   ("::ffff:192.168.4.7", "192.168.4.8", "::1")])
+            self.assertTrue(client_allowed("192.168.4.8", [], listed=False))  # the web page
+
+    def test_requests_from_other_sites_are_refused(self):
+        for headers in ({"Host": "evil.example"}, {"Origin": "http://evil.example"}):
+            connection = http.client.HTTPConnection("::1", self.server.server_address[1])
+            connection.request("POST", "/api/login", json.dumps({}), {"X-Cosmostro": "1", **headers})
+            self.assertEqual(403, connection.getresponse().status)
+            connection.close()
+        self.assertFalse(our_name("evil.example:80", "cosmostro"))
+        self.assertTrue(our_name("cosmostro.local:443", "cosmostro"))
+
+    def test_guessing_from_one_address_does_not_lock_out_another(self):
+        for _ in range(5):
+            self.assertRaises(BadRequest, self.app.login, {}, "192.168.4.9")
+        with self.assertRaisesRegex(BadRequest, "Too many"):
+            self.app.login({"username": "admin", "password": "admin"}, "192.168.4.9")
+        self.assertTrue(self.app.login({"username": "admin", "password": "admin"}, "192.168.4.10"))
+
+    def test_the_usb_current_setting(self):
+        self.assertEqual(401, self.call("POST", "/api/usb/boost", {"enabled": True})[0].status)
+        self.change_passwords()
+        self.assertEqual(200, self.call("POST", "/api/usb/boost", {"enabled": True})[0].status)
+        found = json.loads(self.call("GET", "/api/usb/boost")[1])
+        self.assertEqual((True, True), (found["enabled"], found["restart_needed"]))
+
+    def test_config_txt_keeps_everything_else(self):
+        path = os.path.join(self.dir.name, "config.txt")
+        before = "dtparam=audio=on\n[pi4]\narm_boost=1\n"
+        with open(path, "w", newline="") as f:
+            f.write(before)
+        write_usb_boost(path, True)
+        with open(path, newline="") as f:
+            self.assertEqual(before + "[all]\nusb_max_current_enable=1\n", f.read())
+        self.assertTrue(usb_boost_in(path))
+        write_usb_boost(path, False)
+        self.assertFalse(usb_boost_in(path))
+        with open(path, newline="") as f:
+            self.assertEqual(before + "[all]\n", f.read())
+
+    def test_usb_power_budget(self):
+        sockets = [{"kind": "USB 3", "port": "USB 3 (1)", "devices": ["Camera"], "overcurrent": 1,
+                    "power": [{"id": "03c3:294a", "name": "Camera", "ma": 900}]}]
+        self.app.health = Health(lambda: None, lambda: None, lambda: 10 ** 11, lambda: {}, lambda: sockets,
+                                 lambda: {"limit_ma": 600, "volts": 5.0})
+        found = json.loads(self.call("GET", "/api/overview")[1])
+        self.assertEqual(900, found["usb_budget"]["used_ma"])
+        self.assertEqual(2, len(found["warnings"]))  # over the limit, and cut once
+        self.assertIn("over budget by 300 mA", found["warnings"][0])
+        self.assertIn("Moving Camera to a powered hub", found["warnings"][0])
+        self.assertEqual(("bad", "USB 900/600 mA"), tuple(found["health"][-1][k] for k in ("level", "text")))
+        body = {"id": "03c3:294a", "ma": 250}
+        self.assertEqual(401, self.call("POST", "/api/usb/measured", body)[0].status)
+        self.change_passwords()
+        self.assertEqual(200, self.call("POST", "/api/usb/measured", body)[0].status)
+        found = json.loads(self.call("GET", "/api/overview")[1])
+        self.assertEqual(250, found["usb_budget"]["used_ma"])
+        self.assertTrue(found["usb"][0]["power"][0]["measured"])
+        self.assertEqual(400, self.call("POST", "/api/usb/measured", {"id": "nonsense!", "ma": 1})[0].status)
+        self.assertEqual(200, self.call("POST", "/api/usb/measured", {"id": "03c3:294a"})[0].status)
+        self.assertEqual({}, self.state["usb_ma"])
+
     def test_one_name_for_heading_hostname_and_hotspot(self):
         self.change_passwords()
         self.assertEqual(200, self.call("POST", "/api/settings", {"name": "North  Rig"})[0].status)
@@ -480,7 +565,13 @@ class HealthTests(unittest.TestCase):
             device("1-2", "Guide Camera")
             self.assertEqual([("USB 3 (1)", ["Big Camera", "Serial"]), ("USB 2 (1)", ["Guide Camera"])],
                              [(s["port"], s["devices"]) for s in read_usb(sys)])
+            for name, ma, attributes in (("2-1", "896mA", "80"), ("1-1", "100mA", "c0"),
+                                         ("1-1.2", "500mA", "80"), ("1-2", "500mA", "80")):
+                put(f"{usb}/{name}/bMaxPower", ma)
+                put(f"{usb}/{name}/bmAttributes", attributes)
             sockets = read_usb(sys)
+            # what is behind the self-powered hub does not draw on the Pi
+            self.assertEqual([[896, 100], [500]], [[d["ma"] for d in s["power"]] for s in sockets])
             self.assertEqual([["2-1", "1-1"], ["1-2"]], [s["ids"] for s in sockets])
             self.assertEqual([False, False], [s["drive"] for s in sockets])
             put(f"{usb}/1-2/1-2:1.0/bInterfaceClass", "08")

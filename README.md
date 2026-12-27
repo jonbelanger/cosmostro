@@ -1,3 +1,5 @@
+<p align="center"><img src="cosmostro/static/logo.jpg" alt="Cosmostro logo" width="260"></p>
+
 # cosmostro
 
 **Primary author: Jon Belanger** ([@jonbelanger](https://github.com/jonbelanger))

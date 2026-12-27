@@ -39,7 +39,7 @@ It must be fully usable headless: image the card, power it on, and configure it 
 - **N9.** A failed connection, or a link lost for 60 to 120 s (configurable), falls back to the hotspot.
 - **N10.** While in hotspot mode, look for known networks only when no client is connected.
 - **N11.** Saving a network does not switch to it. Switching can be requested from the config page. A manually chosen hotspot mode persists across reboots.
-- **N12.** Set the Wi-Fi country. The image ships with a preset so the hotspot starts on first boot.
+- **N12.** Set the Wi-Fi country. The installer sets it, so the hotspot can start.
 
 ### 4.3 Wired and IP
 - **N13.** The Pi may be wired to the internet. It shares that connection with hotspot clients.

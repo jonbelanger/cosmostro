@@ -189,3 +189,44 @@ input.slider::after { content: ""; position: absolute; top: .18rem; left: .2rem;
   border-radius: 50%; background: #a55; transition: transform .15s; }
 input.slider:checked { background: #5a1410; border-color: #f66; }
 input.slider:checked::after { transform: translateX(1.35rem); background: #fbb; }
+
+/* ---- The top: logo, name, then devices and health in one box. app.js sizes the logo and
+   adds "stacked" where the screen is too narrow for the name to sit between them. */
+#head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; margin: 0 0 .35rem; }
+#head #logo { grid-column: 1; grid-row: 1; margin: 0; border-radius: 14px; object-fit: contain; }
+#unit { grid-column: 2; grid-row: 1; min-width: 0; justify-self: stretch; border: 0; padding: 0; margin: 0; text-align: center; white-space: nowrap; overflow: hidden; }
+#head.stacked { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; }
+#head.stacked #logo { justify-self: center; }
+#head.stacked #unit { grid-column: 1; grid-row: 2; margin-top: .15rem; }
+#head.stacked #info-box { grid-column: 2; grid-row: 1 / span 2; }
+.headbox { border: 1px solid #3a1616; border-radius: 8px; background: #0b0404; padding: .35rem .45rem .4rem; font-size: .7rem; line-height: 1.3; }
+#info-box { grid-column: 3; grid-row: 1; width: max-content; justify-self: end; display: flex; gap: .6rem; }
+.headbox h2 { font-size: .65rem; text-transform: uppercase; letter-spacing: .09em; color: #a55; margin: 0 0 .25rem; padding-bottom: .2rem; border-bottom: 1px solid #2a1010; }
+#devices-part + div { border-left: 1px solid #2a1010; padding-left: .5rem; }
+.headbox ul { list-style: none; margin: 0; padding: 0; }
+.headbox li { display: grid; grid-template-columns: .55rem auto; justify-content: start; gap: 0 .35rem; align-items: baseline; margin: .2rem 0; white-space: nowrap; }
+.headbox li::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; border: 1px solid #a55; box-sizing: border-box; }
+.headbox small { grid-column: 2; color: #a55; }
+.headbox small::before { content: "in use by "; }
+#health li.ok::before, #lamps li.on::before { background: #3c3; border-color: #6f6; }
+#health li.wait::before { background: #db3; border-color: #fd6; }
+#health li.bad::before, #lamps li.bad::before { background: #f33; border-color: #f88; }
+/* The box has its own red: not the filled error style as well. */
+.headbox li.bad { color: #ff6b6b; font-weight: 600; background: none; border: 0; border-radius: 0; padding: 0; }
+#health li.wait { color: #ec8; }
+#lamps li.off, #health li.off { color: #a55; }
+#health li.sockets { display: flex; align-items: center; gap: .3rem; padding-left: .9rem; }
+#health li.sockets::before { display: none; }
+#health li.sockets i { width: .5rem; height: .65rem; border: 1px solid #a55; border-radius: 1px; box-sizing: border-box; }
+#health li.sockets i.used { background: #3c3; border-color: #6f6; }
+#mount-box { grid-column: 1 / -1; margin-top: .4rem; text-align: center; }
+#mount-box p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1rem; font-variant-numeric: tabular-nums; }
+#mount-box span { white-space: nowrap; }
+#warnings p { margin: .35rem 0; font-size: .9rem; }
+form#login, form#passwords { padding: .25rem .9rem .75rem; }
+/* Before signing in, the box goes under the form. */
+#below { display: grid; justify-items: center; }
+#below:empty { display: none; }
+#below #info-box { grid-column: 1; grid-row: auto; justify-self: center; font-size: .85rem; gap: 1rem; }
+#usb-list dd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem; }
+#usb-list button { margin: 0; }

@@ -1,4 +1,5 @@
 import base64
+import gzip
 import http.client
 import json
 import os
@@ -30,6 +31,9 @@ from cosmostro.fakephd2 import STARS, FakePhd2, fits_frame
 from cosmostro.phd2 import Guider, equipment_settings, merge_settings, read_fits, stretched_png
 from cosmostro.phd2 import average, clipped_warning, write_dark_library
 from cosmostro.netbase import NetError
+from cosmostro import diagnostics
+from cosmostro.health import Health, read_usb, reset_usb
+from cosmostro.skysite import SkySite
 
 
 from cosmostro import phd2
@@ -341,6 +345,157 @@ def unpack(message):
 def fake_fpack(raw):
     """Stands in for fpack where the tests are about the protocol, not the format."""
     return zlib.compress(raw, 1)
+
+
+class OverviewTests(Base):
+    """The top of the page, and what hangs off it."""
+    call, login, change_passwords = WebTests.call, WebTests.login, WebTests.change_passwords
+
+    def setUp(self):
+        super().setUp()
+        self.c.boot()
+        self.app = App(self.c, self.net, self.state)
+        self.server = DualStackServer(("::1", 0), make_handler(self.app))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.cookie = ""
+        self.app.health = Health(lambda: 0x50005, lambda: 45.0, lambda: 100 * 1024 ** 3, lambda: {}, lambda: [])
+
+    def test_name_and_health_show_before_signing_in(self):
+        found = json.loads(self.call("GET", "/api/overview")[1])
+        self.assertEqual("cosmostro", found["name"])
+        self.assertEqual(["bad", "ok", "ok"], [h["level"] for h in found["health"]])
+        self.assertNotIn("password", json.dumps(found))
+
+    def test_the_mounts_own_time_and_place(self):
+        self.app.devices = Devices(self.state, CATALOG, "", os.path.join(self.dir.name, "r.json"))
+        self.app.site = SkySite(self.state, self.net, self.app.devices)
+        self.assertIsNone(json.loads(self.call("GET", "/api/overview")[1])["mount"])
+        for xml in ("<defNumberVector device='CGEM' name='EQUATORIAL_EOD_COORD'/>",
+                    "<defSwitchVector device='CGEM' name='CONNECTION'><defSwitch name='CONNECT'>On</defSwitch>"
+                    "</defSwitchVector>",
+                    "<defTextVector device='CGEM' name='TIME_UTC'><defText name='UTC'>2026-12-27T03:00:00</defText>"
+                    "</defTextVector>",
+                    "<defNumberVector device='CGEM' name='GEOGRAPHIC_COORD'><defNumber name='LAT'>41.25</defNumber>"
+                    "<defNumber name='LONG'>284.5</defNumber></defNumberVector>"):
+            self.app.devices.handle(ET.fromstring(xml))
+        mount = json.loads(self.call("GET", "/api/overview")[1])["mount"]
+        self.assertEqual((41.25, -75.5), (mount["lat"], mount["lon"]))
+        self.assertAlmostEqual(1798340400, mount["time"], delta=5)
+
+    def test_resetting_a_usb_port(self):
+        sockets = [{"kind": "USB 3", "port": "USB 3 (1)", "devices": ["Camera"], "ids": ["2-1"], "drive": False},
+                   {"kind": "USB 2", "port": "USB 2 (1)", "devices": ["Stick"], "ids": ["1-2"], "drive": True}]
+        self.app.health = Health(lambda: None, lambda: None, lambda: 10 ** 11, lambda: {}, lambda: sockets)
+        reset = []
+        self.app.reset_usb = reset.extend
+        self.assertEqual(401, self.call("POST", "/api/usb/reset", {"port": "USB 3 (1)"})[0].status)
+        self.change_passwords()
+        self.assertEqual(200, self.call("POST", "/api/usb/reset", {"port": "USB 3 (1)"})[0].status)
+        for refused in ("USB 2 (1)", "USB 9", "2-1"):
+            self.assertEqual(400, self.call("POST", "/api/usb/reset", {"port": refused})[0].status)
+        with mock.patch.object(self.app, "guiding_camera", lambda: "Camera"):
+            self.assertEqual(400, self.call("POST", "/api/usb/reset", {"port": "USB 3 (1)"})[0].status)
+        self.assertEqual(["2-1"], reset)
+
+    def test_one_name_for_heading_hostname_and_hotspot(self):
+        self.change_passwords()
+        self.assertEqual(200, self.call("POST", "/api/settings", {"name": "North  Rig"})[0].status)
+        self.assertEqual("North Rig", json.loads(self.call("GET", "/api/overview")[1])["name"])
+        self.assertEqual("north-rig", self.net.hostname())
+        self.assertEqual("North Rig", self.state["hotspot_ssid"])
+        self.assertEqual(400, self.call("POST", "/api/settings", {"name": "---"})[0].status)
+
+    def test_diagnostics_need_a_login_and_leave_out_secrets(self):
+        self.assertEqual(401, self.call("GET", "/api/diagnostics")[0].status)
+        self.change_passwords()
+        self.state.update(site={"lat": 41.2345, "lon": -75.5}, sites=[])
+        with mock.patch.object(diagnostics, "COMMANDS", (("x", ["echo", "hello-log someone@example.com someone@ https://login.tailscale.com/a/abc123"]),
+                                                        ("y", ["no-such-program"]))):
+            response, data = self.call("GET", "/api/diagnostics")
+        self.assertEqual(200, response.status)
+        text = gzip.decompress(data).decode()
+        self.assertIn("hello-log", text)
+        self.assertIn("not available", text)
+        for secret in (self.state["admin_hash"], "41.2345", "admin_hash", "someone", "abc123"):
+            self.assertNotIn(secret, text)
+
+
+class CollisionTests(Base):
+    def test_a_second_exposure_on_top_of_the_first_is_noticed(self):
+        devices = Devices(self.state, CATALOG, "", os.path.join(self.dir.name, "r.json"))
+        said = []
+        devices.notify = lambda text, kind="info": said.append(text)
+
+        def tell(state, left):
+            devices.handle(ET.fromstring(f"<setNumberVector device='Cam' name='CCD_EXPOSURE' state='{state}'>"
+                                         f"<oneNumber name='CCD_EXPOSURE_VALUE'>{left}</oneNumber></setNumberVector>"))
+
+        for state, left in (("Busy", 10), ("Busy", 9), ("Ok", 0), ("Busy", 30), ("Busy", 29)):
+            tell(state, left)
+        self.assertEqual([], devices.warnings())
+        tell("Busy", 60)
+        self.assertEqual(1, len(devices.warnings()))
+        self.assertEqual(1, len(said))
+
+
+class HealthTests(unittest.TestCase):
+    def test_levels(self):
+        def levels(flags, heat, free):
+            return [h["level"] for h in Health(lambda: flags, lambda: heat, lambda: free * 1024 ** 3, lambda: {}).report()]
+        self.assertEqual(["ok", "ok", "ok"], levels(0, 40, 50))
+        self.assertEqual(["wait", "wait", "wait"], levels(0x50000, 75, 2))
+        self.assertEqual(["bad", "bad", "bad"], levels(0x1, 85, 0.5))
+        self.assertEqual(["ok", "ok"], [h["level"] for h in
+                                        Health(lambda: None, lambda: 40, lambda: 50 * 1024 ** 3, lambda: {}).report()][:2])
+
+    def test_network_links(self):
+        report = Health(lambda: None, lambda: None, lambda: 50 * 1024 ** 3,
+                        lambda: {"wlan0": True, "eth0": False}).report()
+        self.assertEqual([("Wi-Fi", "ok"), ("No cable", "off")], [(h["text"], h["level"]) for h in report[1:]])
+
+    def test_what_is_in_each_usb_socket(self):
+        with tempfile.TemporaryDirectory() as sys:
+            def put(path, text=""):
+                os.makedirs(os.path.dirname(os.path.join(sys, path)), exist_ok=True)
+                with open(os.path.join(sys, path), "w") as f:
+                    f.write(text)
+
+            def device(name, product, kind="00"):
+                for key, value in (("idVendor", "1234"), ("product", product), ("bDeviceClass", kind)):
+                    put(f"bus/usb/devices/{name}/{key}", value)
+
+            usb = "bus/usb/devices"
+            put("firmware/devicetree/base/model", "Raspberry Pi 5 Model B")
+            for bus, speed in (("1", "480"), ("2", "5000")):
+                put(f"{usb}/usb{bus}/speed", speed)
+            put(f"{usb}/2-0:1.0/usb2-port1/x")
+            put(f"{usb}/1-0:1.0/usb1-port2/x")
+            os.makedirs(os.path.join(sys, usb, "1-0:1.0/usb1-port1"))
+            os.symlink(os.path.join(sys, usb, "2-0:1.0/usb2-port1"), os.path.join(sys, usb, "1-0:1.0/usb1-port1/peer"))
+            device("2-1", "Big Camera")  # USB 3, with a hub of its own on the USB 2 side
+            device("1-1", "Hub", "09")
+            device("1-1.2", "Serial")
+            device("1-2", "Guide Camera")
+            self.assertEqual([("USB 3 (1)", ["Big Camera", "Serial"]), ("USB 2 (1)", ["Guide Camera"])],
+                             [(s["port"], s["devices"]) for s in read_usb(sys)])
+            sockets = read_usb(sys)
+            self.assertEqual([["2-1", "1-1"], ["1-2"]], [s["ids"] for s in sockets])
+            self.assertEqual([False, False], [s["drive"] for s in sockets])
+            put(f"{usb}/1-2/1-2:1.0/bInterfaceClass", "08")
+            self.assertEqual([False, True], [s["drive"] for s in read_usb(sys)])
+
+            switch = "bus/usb/devices/2-0:1.0/usb2-port1/disable"
+            put(switch)
+            seen = []
+            with mock.patch("cosmostro.health.time.sleep",
+                            lambda wait: seen.append(open(os.path.join(sys, switch)).read())):
+                reset_usb(["2-1"], sys)
+            with open(os.path.join(sys, switch)) as f:
+                self.assertEqual((["1"], "0"), (seen, f.read()))  # off while waiting, then on
+            put("firmware/devicetree/base/model", "Raspberry Pi 4 Model B")
+            self.assertEqual([], read_usb(sys))
 
 
 class IndiProxyTests(unittest.TestCase):

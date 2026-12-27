@@ -30,6 +30,7 @@ class State:
         self.path = path
         self._lock = threading.RLock()
         self.data = {
+            "unit_name": "",  # what this appliance is called; empty: the hostname
             "forced_hotspot": False,
             "lost_timeout": 90,
             "hotspot_ssid": "cosmostro",

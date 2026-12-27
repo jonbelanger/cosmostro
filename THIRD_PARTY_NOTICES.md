@@ -1,0 +1,35 @@
+# Third-party software
+
+cosmostro's own code is under the [Apache License 2.0](LICENSE). It runs alongside software by
+other people, under their licences. Names of projects and makers are used only to say what
+cosmostro works with; it is not affiliated with or endorsed by any of them.
+
+## In the release bundle (`cosmostro-stack-N.tar.gz`)
+
+Compiled by us from these releases (`versions.env`), with the changes in [`patches/`](patches/README.md):
+
+| Software | Authors | Licence |
+|---|---|---|
+| [INDI](https://github.com/indilib/indi) | Jasem Mutlaq and contributors | Mostly LGPL-2.1-or-later; some parts GPL-2.0-or-later or BSD |
+| [indi-asi and indi-qhy](https://github.com/indilib/indi-3rdparty) drivers | Jasem Mutlaq and contributors | LGPL-2.1-or-later |
+| [PHD2](https://github.com/OpenPHDGuiding/phd2) | Craig Stark, the Open PHD Guiding team and contributors | BSD-3-Clause, plus the parts it bundles |
+
+The licence texts are in the bundle, installed to `/usr/share/doc/cosmostro-stack/licences/`. The
+exact source, with our changes applied, is published beside each bundle as
+`cosmostro-stack-N-source.tar.gz`. Our patches carry the licence of the project each one changes.
+
+## Not distributed by us
+
+| Software | Where the Pi gets it |
+|---|---|
+| Raspberry Pi OS and Debian packages | Raspberry Pi's and Debian's servers |
+| [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause), installed but off | Tailscale's package server. Using the service is under Tailscale's terms |
+| ZWO camera libraries and udev rules | The INDI 3rd-party repository, only when you press the button. ZWO's licence |
+| QHY camera library and firmware | The same, only when you press the button. QHY's own closed software |
+
+## Trademarks
+
+Raspberry Pi is a trademark of Raspberry Pi Ltd. ASCOM and Alpaca, ZWO, QHY, Celestron, Tailscale
+and the other names here belong to their owners.
+
+The cosmostro logo was made with an AI image tool.

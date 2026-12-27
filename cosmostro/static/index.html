@@ -9,7 +9,25 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<h1><img id="logo" src="/logo.jpg" width="220" height="220" alt="cosmostro"></h1>
+<header id="head">
+  <img id="logo" src="/logo.jpg" width="220" height="220" alt="cosmostro">
+  <h1 id="unit">cosmostro</h1>
+  <div id="info-box" class="headbox" hidden>
+    <div id="devices-part">
+      <h2>Devices</h2>
+      <ul id="lamps"></ul>
+    </div>
+    <div>
+      <h2>Health</h2>
+      <ul id="health"></ul>
+    </div>
+  </div>
+  <div id="mount-box" class="headbox" hidden>
+    <h2 id="mount-name">Mount</h2>
+    <p><span id="mount-time"></span><span id="mount-place"></span></p>
+  </div>
+</header>
+<div id="warnings" role="alert"></div>
 <p id="message" role="status"></p>
 
 <form id="login" class="panel" hidden>
@@ -31,6 +49,8 @@
   <button>Change passwords</button>
   <p>Your phone will drop off the hotspot. Rejoin with the new Wi-Fi password, then log in.</p>
 </form>
+
+<div id="below"></div>
 
 <main id="app" hidden>
   <div id="chips" aria-label="Time, location, mount and guiding">
@@ -104,6 +124,11 @@
     <dl id="status"></dl>
     <button data-mode="client">Join a saved network</button>
     <button data-mode="hotspot">Use hotspot</button>
+    </div>
+    <div class="panel" id="usb" hidden>
+      <h2>USB ports</h2>
+      <dl id="usb-list" class="facts"></dl>
+      <p class="hint">USB 3 sockets are the blue ones. Reset is like unplugging and plugging in again, though power stays on: use it when a camera or cable stops answering.</p>
     </div>
     <div class="panel" id="remote" hidden>
       <h2>Remote access</h2>
@@ -352,7 +377,8 @@
     <div class="panel">
       <h2>Settings</h2>
     <form id="settings">
-      <label>Hostname <input name="hostname" maxlength="63" autocapitalize="none"></label>
+      <label>Name of this unit <input name="name" maxlength="16"></label>
+      <p class="hint">Shown at the top, and used for the hotspot and the network address. Renaming restarts the hotspot: rejoin under the new name.</p>
       <label>Timezone <select name="timezone"></select></label>
       <label>Locale <select name="locale"></select></label>
       <label>Wi-Fi country <select name="country"></select></label>
@@ -365,6 +391,11 @@
     <button id="reboot" type="button">Reboot</button>
     <button id="poweroff" type="button">Shut down</button>
     <button id="logout" type="button">Log out</button>
+    </div>
+    <div class="panel">
+      <h2>Diagnostics</h2>
+      <p><a class="action" href="/api/diagnostics" download>Download diagnostics</a></p>
+      <p class="hint">Logs from this start and the one before, power and device state. It names your networks and devices; passwords and location are left out.</p>
     </div>
     <div class="panel">
       <h2>SSH access</h2>

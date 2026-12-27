@@ -1,0 +1,141 @@
+indi-qhy: report full well
+
+Read-only CCD_GAIN_INFO (FULL_WELL) from QHYCCD_curveFullWell, on cameras that have the curve.
+The SDK's system gain is only logged: its ADU scale is not documented. Not tried with a camera.
+
+diff --git a/indi-qhy/qhy_ccd.cpp b/indi-qhy/qhy_ccd.cpp
+index f25e5e5..f26c2de 100644
+--- a/indi-qhy/qhy_ccd.cpp
++++ b/indi-qhy/qhy_ccd.cpp
+@@ -116,6 +116,9 @@ bool QHYCCD::initProperties()
+     IUFillNumber(&GainN[0], "GAIN", "Gain", "%.f", 0, 100, 1, 11);
+     IUFillNumberVector(&GainNP, GainN, 1, getDeviceName(), "CCD_GAIN", "Gain", MAIN_CONTROL_TAB, IP_RW, 60, IPS_IDLE);
+ 
++    GainInfoNP[0].fill("FULL_WELL", "Full well (e-)", "%.f", 0, 1e7, 0, 0);
++    GainInfoNP.fill(getDeviceName(), "CCD_GAIN_INFO", "Gain Info", IMAGE_INFO_TAB, IP_RO, 60, IPS_IDLE);
++
+     // CCD Offset
+     IUFillNumber(&OffsetN[0], "OFFSET", "Offset", "%.f", 0, 0, 1, 0);
+     IUFillNumberVector(&OffsetNP, OffsetN, 1, getDeviceName(), "CCD_OFFSET", "Offset", MAIN_CONTROL_TAB, IP_RW, 60,
+@@ -478,6 +481,12 @@ bool QHYCCD::updateProperties()
+             }
+ 
+             defineProperty(&GainNP);
++
++            if (HasCurveFullWell)
++            {
++                defineProperty(GainInfoNP);
++                updateGainInfo();
++            }
+         }
+ 
+         if (HasOffset)
+@@ -628,6 +637,7 @@ bool QHYCCD::updateProperties()
+         if (HasGain)
+         {
+             deleteProperty(GainNP.name);
++            deleteProperty(GainInfoNP);
+         }
+ 
+         if (HasOffset)
+@@ -899,6 +909,11 @@ bool QHYCCD::Connect()
+ 
+         LOGF_DEBUG("Gain Control: %s", HasGain ? "True" : "False");
+ 
++        HasCurveSystemGain = IsQHYCCDControlAvailable(m_CameraHandle, CAM_CurveSystemGain) == QHYCCD_SUCCESS;
++        HasCurveFullWell = IsQHYCCDControlAvailable(m_CameraHandle, CAM_CurveFullWell) == QHYCCD_SUCCESS;
++        LOGF_DEBUG("System gain curve: %s Full well curve: %s", HasCurveSystemGain ? "True" : "False",
++                   HasCurveFullWell ? "True" : "False");
++
+         ////////////////////////////////////////////////////////////////////
+         /// Offset Support
+         ////////////////////////////////////////////////////////////////////
+@@ -1477,6 +1492,7 @@ bool QHYCCD::UpdateCCDBin(int hor, int ver)
+     }
+ 
+     PrimaryCCD.setBin(hor, ver);
++    updateGainInfo();
+ 
+     return UpdateCCDFrame(PrimaryCCD.getSubX(), PrimaryCCD.getSubY(), PrimaryCCD.getSubW(), PrimaryCCD.getSubH());
+ }
+@@ -1916,6 +1932,7 @@ bool QHYCCD::ISNewNumber(const char *dev, const char *name, double values[], cha
+                     GainNP.s = IPS_OK;
+                     saveConfig(true, GainNP.name);
+                     LOGF_INFO("Gain updated to %.f", GainN[0].value);
++                    updateGainInfo();
+                 }
+                 else
+                 {
+@@ -2086,6 +2103,7 @@ bool QHYCCD::ISNewNumber(const char *dev, const char *name, double values[], cha
+ 
+                     /* re-initialize the camera parameters */
+                     QHYCCD::setupParams();
++                    updateGainInfo();
+                     saveConfig(true, ReadModeNP.name);
+                     ReadModeNP.s = IPS_OK;
+                 }
+@@ -2747,6 +2765,32 @@ bool QHYCCD::updateFilterProperties()
+     return false;
+ }
+ 
++void QHYCCD::updateGainInfo()
++{
++    double value = 0, fullWell = 0;
++
++    // The SDK does not say whether its e-/ADU is per step of the ADC or of the 16 bit data, which differ
++    // by up to 16 times. So it is only logged, and neither published nor written to FITS.
++    if (HasCurveSystemGain && QHYCCD_curveSystemGain(m_CameraHandle, GainN[0].value, &value) == QHYCCD_SUCCESS)
++        LOGF_DEBUG("SDK system gain at gain %.f: %g", GainN[0].value, value);
++
++    if (!HasCurveFullWell)
++        return;
++
++    // 0 means unknown. The SDK gives no unit: a value this small is not electrons. The curve takes no binning.
++    value = 0;
++    if (QHYCCD_curveFullWell(m_CameraHandle, GainN[0].value, &value) == QHYCCD_SUCCESS)
++    {
++        LOGF_DEBUG("SDK full well at gain %.f: %g", GainN[0].value, value);
++        if (value >= 1000 && PrimaryCCD.getBinX() == 1)
++            fullWell = value;
++    }
++
++    GainInfoNP[0].setValue(fullWell);
++    GainInfoNP.setState(fullWell > 0 ? IPS_OK : IPS_IDLE);
++    GainInfoNP.apply();
++}
++
+ void QHYCCD::addFITSKeywords(INDI::CCDChip *targetChip, std::vector<INDI::FITSRecord> &fitsKeywords)
+ {
+     INDI::CCD::addFITSKeywords(targetChip, fitsKeywords);
+diff --git a/indi-qhy/qhy_ccd.h b/indi-qhy/qhy_ccd.h
+index ca76d03..d7bee01 100644
+--- a/indi-qhy/qhy_ccd.h
++++ b/indi-qhy/qhy_ccd.h
+@@ -169,6 +169,9 @@ class QHYCCD : public INDI::CCD, public INDI::FilterInterface
+         INumber ReadModeN[1];
+         INumberVectorProperty ReadModeNP;
+ 
++        // Full well at the current gain, from the curve in the SDK
++        INDI::PropertyNumber GainInfoNP {1};
++
+         /////////////////////////////////////////////////////////////////////////////
+         /// Properties: USB Controls
+         /////////////////////////////////////////////////////////////////////////////
+@@ -425,6 +428,8 @@ class QHYCCD : public INDI::CCD, public INDI::FilterInterface
+         bool setupParams();
+         // Check if the camera is QHY5PII-C model
+         bool isQHY5PIIC();
++        // Update CCD_GAIN_INFO after a change of gain, binning or read mode
++        void updateGainInfo();
+         // Call when max filter count is known
+         bool updateFilterProperties();
+         // Decode GPS Header
+@@ -444,6 +449,8 @@ class QHYCCD : public INDI::CCD, public INDI::FilterInterface
+         bool HasUSBTraffic { false };
+         bool HasUSBSpeed { false };
+         bool HasGain { false };
++        bool HasCurveSystemGain { false };
++        bool HasCurveFullWell { false };
+         bool HasOffset { false };
+         bool HasFilters { false };
+         bool HasTransferBit { false };

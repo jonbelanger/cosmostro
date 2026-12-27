@@ -28,12 +28,30 @@ cosmostro is not part of, or endorsed by, any of them. Please report its problem
 
 ## What it does
 
+The full list, including what needs patched software, is in **[FEATURES.md](FEATURES.md)**.
+
+**Network**
 - Hotspot out of the box, or joins your Wi-Fi; falls back to the hotspot in the field
-- INDI devices, run from the web page, plus Cosmostro Alpaca Server (with discovery) for Windows software
-- Guiding with a headless PHD2: profiles, calibration view, dark library
-- Time and location from your phone to the Pi and the mount
 - Sign-in before hotspot devices get internet; optional remote access through Tailscale
-- QHY and ZWO libraries are **not** included: the page downloads them from the INDI project on request
+
+**Equipment**
+- INDI devices, added and run from the web page, with an optional compression relay
+- [Cosmostro Alpaca Server](alpaca-driver/README.md), with discovery, for Windows software
+- Guiding with a headless PHD2: profiles, calibration view, dark library
+- A camera PHD2 is guiding with is protected from the web page and from Alpaca clients, and you are
+  warned when two programs seem to be taking exposures on one camera. INDI itself has no notion of
+  who owns a device, so INDI programs are warned about, not blocked
+- Reset a stuck USB device from the page, without touching the cable
+
+**In the field**
+- Time and location from your phone to the Pi and the mount, and shown back from the mount
+- Health at a glance: power, temperature, disk space, Wi-Fi, cable and USB sockets
+- Name each unit, for when you run more than one
+- Download diagnostics (passwords, locations and account names are left out); logs survive a restart
+- Restore to the original state
+
+QHY's and ZWO's libraries are **not** included: the page downloads them from the INDI project when
+you ask.
 
 ## Hardware and support
 
@@ -44,20 +62,8 @@ This is early software. Guiding and calibration with a real mount and sky are no
 
 ## Install
 
-There is no ready-made image yet. On Raspberry Pi OS Lite (Trixie, 64-bit), from this folder:
-
-    sudo ./install.sh US        # your Wi-Fi country code
-    sudo ./build-stack.sh       # builds INDI, the drivers and PHD2 (versions.env); takes a while
-    sudo reboot
-
-`build-stack.sh` has not yet been run from start to finish on a Pi.
-
-The Pi then starts the hotspot **`cosmostro`**, password **`cosmostro`**. Join it and open
-https://192.168.4.1/ (accept the certificate warning: the Pi made its own). Log in as **`admin`** /
-**`admin`**; you must change both passwords before anything else.
-
-**SSH is off** unless you switch it on under System. The login is then `cosmostro` with your admin
-password.
+Flash Raspberry Pi OS Lite (64-bit), then run one command on the Pi. The steps are in
+**[INSTALL.md](INSTALL.md)**. There is no ready-made card image.
 
 ## Try it on a computer
 
@@ -74,7 +80,10 @@ ASCOM Alpaca (port 11111, discovery over IPv4 and IPv6). It is an INDI driver,
 `indi_cosmostro_alpaca`, and an ordinary INDI client, so PHD2 and KStars can use the same devices.
 
 - Manual slew speeds that a mount driver only names are given nominal values (0.5x to 256x sidereal).
-- Electrons per ADU and full well are placeholders: INDI has neither.
+- Electrons per ADU and full well come from our [patched camera drivers](patches/README.md): both for
+  ZWO, full well only for QHY cameras that have the data. Otherwise, and when binned, they are
+  placeholders (1.0 and the maximum ADU). On colour ZWO cameras set white balance to 50/50, or they hold for green
+  only. The values themselves have not been measured from flat frames.
 - Not offered: dome, cover/calibrator, switches, weather and safety monitor.
 
 Alpaca and INDI have no passwords. Only local and Tailscale addresses are served Alpaca; INDI is
@@ -84,3 +93,4 @@ open to anything that can reach the Pi. Do not expose the Pi to the internet.
 
 [Apache License 2.0](LICENSE). Use, copy, change and redistribute it; when you redistribute, keep
 the licence and the credit in [NOTICE](NOTICE). The patches are under their parent projects' licences.
+The software installed alongside is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

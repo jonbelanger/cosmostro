@@ -516,6 +516,8 @@ class NMBackend:
             if len(fields) == 2 and fields[0] != HOTSPOT and (fields[1] == "802-11-wireless"
                                                               or fields[0] == WIRED):
                 attempt(lambda: run("nmcli", "connection", "delete", "id", fields[0]))
+        run("journalctl", "--rotate", check=False)  # the logs name networks and devices
+        run("journalctl", "--vacuum-time=1s", check=False)
         for key, value in FACTORY:
             attempt(lambda: self.set_setting(key, value))
 

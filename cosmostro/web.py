@@ -15,6 +15,9 @@ import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import diagnostics
+from .devices import GUIDING_HOLDS
+from .health import Health, reset_usb
 from .indiproxy import client_allowed
 from .netbase import NetError, SECURITY
 from .skysite import parse_coordinates
@@ -97,6 +100,8 @@ class App:
         self.remote = None  # Tailscale
         self.vendors = None  # camera makers' software
         self.site = None
+        self.health = Health()
+        self.reset_usb = reset_usb
         self.failures = []
         self.seen = {}  # devices that have had the page: hardware address -> when last heard
 
@@ -138,11 +143,58 @@ class App:
     def logged_in(self, token: str) -> bool:
         return self.sessions.get(token, 0) > time.monotonic()
 
+    # -- the top of the page -------------------------------------------
+
+    def unit_name(self) -> str:
+        return self.state["unit_name"] or self.backend.hostname()
+
+    def overview(self) -> dict:
+        """Shown before signing in: a name, lamps and warnings. No settings, nothing to change."""
+        health = [dict(item) for item in self.health.report()]
+        for item in health:  # what the radio is doing, without saying which network
+            if item["id"] == "wlan0" and item["level"] == "ok":
+                item["text"] = {"hotspot": "Hotspot", "client": "Wi-Fi"}.get(self.controller.mode, item["text"])
+        sockets = [{k: s[k] for k in ("kind", "port", "devices")} for s in self.health.usb()]
+        found = {"name": self.unit_name(), "health": health, "usb": sockets, "devices": [],
+                 "warnings": []}
+        if self.devices:
+            found["devices"] = self.devices.lights()
+            found["warnings"] = self.devices.warnings()
+            holder = self.guiding_camera()
+            for device in found["devices"]:
+                if device["name"] == holder:
+                    device["use"] = "PHD2"
+        found["mount"] = self.site.mount_reading() if self.site else None
+        return found
+
+    def reset_socket(self, port: str):
+        socket_ = next((s for s in self.health.usb() if s["port"] == port), None)
+        if not socket_ or not socket_["ids"]:
+            raise BadRequest("Nothing is plugged into that port")
+        if socket_["drive"]:
+            raise BadRequest("That port holds a drive, which must not be pulled from under the Pi")
+        if self.guiding_camera():  # a camera or the mount's cable: either would end it
+            raise BadRequest("PHD2 is working. Press Stop on the Guide page first.")
+        try:
+            self.reset_usb(socket_["ids"])
+        except OSError as e:
+            log.warning("could not reset %s: %s", port, e)
+            raise BadRequest("That port could not be reset")
+        log.info("reset %s: %s", port, ", ".join(socket_["devices"]))
+
+    def guiding_camera(self) -> str:
+        """The camera PHD2 is taking pictures with now, or ""."""
+        if not self.guider:
+            return ""
+        seen = self.guider.activity()
+        return seen["camera"] if seen["online"] and seen["state"] not in ("Stopped", "Paused") else ""
+
     # -- API -----------------------------------------------------------
 
     def status(self) -> dict:
         c = self.controller
         return {"mode": c.mode, "ssid": c.ssid, "error": c.error,
+                "unit_name": self.unit_name(),
                 "addresses": self.backend.addresses(),
                 "hostname": self.backend.hostname(),
                 "hotspot_ssid": self.state["hotspot_ssid"],
@@ -190,6 +242,9 @@ class App:
 
     def post(self, path: str, body: dict, token: str = "") -> dict:
         c, b = self.controller, self.backend
+        if path == "/api/usb/reset":
+            self.reset_socket(text(body, "port", 1, 20))
+            return {"ok": True}
         if path == "/api/remote":
             actions = {"connect": self.remote.connect, "disconnect": self.remote.disconnect,
                        "sign_out": self.remote.sign_out}
@@ -305,7 +360,10 @@ class App:
         g = self.guider
 
         if what == "action":
-            g.action(text(body, "action", 1, 30))
+            action = text(body, "action", 1, 30)
+            if action in ("loop", "auto_star", "guide"):
+                self.camera_free_for_guiding()
+            g.action(action)
         elif what == "select":
             g.select(number(body, "x", 0, 20000), number(body, "y", 0, 20000))
         elif what == "exposure":
@@ -355,6 +413,16 @@ class App:
             raise KeyError(what)
         return {"ok": True}
 
+    def camera_free_for_guiding(self):
+        seen = self.guider.activity()
+        exposure = self.devices.exposure(seen["camera"]) if self.devices else None
+        if seen["state"] in ("Stopped", "Paused") and exposure and exposure["busy"]:
+            raise BadRequest("%s is taking a picture for another program. Stop that one first." % seen["camera"])
+
+    def not_guiding_with(self, device: str):
+        if device and device == self.guiding_camera():
+            raise BadRequest("PHD2 is using %s. Press Stop on the Guide page first." % device)
+
     def indi(self, path: str, body: dict) -> dict:
         d = self.devices
         if path == "/api/indi/driver":
@@ -368,11 +436,15 @@ class App:
         if path == "/api/indi/properties":
             return {"properties": d.properties(device)}
         if path == "/api/indi/connect":
+            if body.get("connect") is not True:
+                self.not_guiding_with(device)
             d.connect(device, body.get("connect") is True)
         elif path == "/api/indi/set":
             values = body.get("values")
             if not isinstance(values, dict):
                 raise BadRequest("values must be an object")
+            if body.get("property") in GUIDING_HOLDS:
+                self.not_guiding_with(device)
             d.set_property(device, text(body, "property", 1, 100),
                            {k: text(values, k, 0, 1024) for k in values})
         elif path == "/api/indi/save":
@@ -432,8 +504,24 @@ class App:
                 if step == self.backend.reboot:
                     self.controller.start_hotspot()
 
+    def rename(self, name: str):
+        """One name for the unit: page heading, hostname and hotspot."""
+        name = " ".join(name.split())
+        host = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower()
+        if not host or not name.isascii() or len(name) > 32:
+            raise BadRequest("A name is up to 32 plain characters, with at least one letter or digit")
+        self.backend.set_setting("hostname", host)
+        self.state.update(unit_name=name, hotspot_ssid=name)
+        if self.controller.mode == "hotspot":
+            self.controller.post(self.controller.start_hotspot)
+
     def apply_settings(self, body: dict):
         current = self.backend.settings()
+        name = text(body, "name", 0, 32)
+        if name and name != self.unit_name():
+            self.rename(name)
+            current = self.backend.settings()
+            body = dict(body, hostname="")
         for key in ("hostname", "timezone", "locale", "country"):
             value = text(body, key, 0, 64)
             if value and value != current.get(key):
@@ -544,6 +632,8 @@ def make_handler(app: App):
             elif self.plain() and path not in PORTAL_FILES:
                 # Temporary, so that a browser does not remember it if https is ever off.
                 self.reply(302, b"", "text/plain", [("Location", self.secure_address())])
+            elif path == "/api/diagnostics":
+                self.diagnostics()
             elif path in FILES:
                 name, content_type = FILES[path]
                 with open(os.path.join(STATIC, name), "rb") as f:
@@ -552,6 +642,13 @@ def make_handler(app: App):
                 self.api(path, None)
             else:
                 self.reply(302, b"", "text/plain", [("Location", "/")])
+
+        def diagnostics(self):
+            if not app.logged_in(self.token()) or app.state.must_change_passwords:
+                return self.json(401, {"error": "Log in first"})
+            name = "%s-diagnostics-%s.txt.gz" % (app.backend.hostname(), time.strftime("%Y%m%d-%H%M"))
+            self.reply(200, diagnostics.collect(app.state.data, app.health.report()), "application/gzip",
+                       [("Content-Disposition", 'attachment; filename="%s"' % name)])
 
         def do_POST(self):
             if self.refused():
@@ -598,6 +695,8 @@ def make_handler(app: App):
                                                         "open https://192.168.4.1 in your browser"})
                     app.let_online(self.client_address[0])
                     return self.json(200, {"ok": True})
+                if path == "/api/overview" and body is None:
+                    return self.json(200, app.overview())
                 if not app.logged_in(self.token()):
                     return self.json(401, {"error": "Log in first"})
                 if app.state.must_change_passwords and path not in ALWAYS:

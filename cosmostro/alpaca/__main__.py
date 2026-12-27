@@ -8,6 +8,7 @@ import threading
 from . import NAME, images
 from .discovery import Discovery
 from .indi import LOCAL, Indi
+from .phd2use import phd2_using
 from .server import Registry, Server
 
 
@@ -20,7 +21,7 @@ def main():
     args = parser.parse_args()
 
     indi = Indi(args.indi)
-    registry = Registry(indi, args.devices)
+    registry = Registry(indi, args.devices, phd2_using)
     try:
         server = Server(registry, args.port)
     except OSError as e:

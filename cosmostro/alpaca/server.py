@@ -27,8 +27,9 @@ COMPRESS_ABOVE = 64 * 1024
 class Registry:
     """The INDI devices as Alpaca devices. Numbers and unique ids are kept, so clients find them again."""
 
-    def __init__(self, indi, path=None):
+    def __init__(self, indi, path=None, taken=lambda name: False):
         self.indi, self.path = indi, path
+        self.taken = taken  # is this camera in use by the guider?
         self.devices = {}  # (type, INDI name) -> Device
         self.known = {}  # "type/name" -> {"number": n, "id": uuid}
         self.lock = threading.RLock()
@@ -72,7 +73,10 @@ class Registry:
                     if bits & bit:
                         present.add((cls.type, name))
                         if (cls.type, name) not in self.devices:
-                            self.devices[(cls.type, name)] = cls(self.indi, name, driver)
+                            device = cls(self.indi, name, driver)
+                            if cls is Camera:
+                                device.taken = self.taken
+                            self.devices[(cls.type, name)] = device
                             self._entry(cls.type, name)
             for key in list(self.devices):
                 if key not in present:
@@ -234,6 +238,8 @@ class Handler(BaseHTTPRequestHandler):
         if member == "connecting" and verb == "GET":
             return self.value(device.connecting)
 
+        if kind == "camera" and verb == "PUT":
+            device.allow(member, self.client_id)
         image = kind == "camera" and member in ("imagearray", "imagearrayvariant") and verb == "GET"
         function = device.current_image if image else getattr(device, f"{verb.lower()}_{member}", None)
         if function is None:

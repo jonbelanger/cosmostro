@@ -1,0 +1,184 @@
+# cosmostro features
+
+## How to read this
+
+| Mark | Meaning |
+|---|---|
+| 🔧 **INDI** / **PHD2** | Does not work without our patch to that project. Already applied in the bundle `install.sh` installs |
+| 🔧 **KStars** | Does not work without our patch to KStars/Ekos. **Not** installed by cosmostro: you apply it to KStars on your own computer |
+| 🛡️ | Works without a patch, but the patch named fixes a crash or hang in it |
+| 🧪 | Built, but not yet tried on real equipment |
+
+Everything with neither 🔧 nor 🛡️ works with unpatched INDI, PHD2 and KStars. Patch numbers refer
+to [`patches/`](patches/README.md). cosmostro is early software: guiding with a real mount and sky
+is not yet proven, whatever the marks say.
+
+## Summary: what needs a patch
+
+| Feature | Patch | Where it goes |
+|---|---|---|
+| Camera **native transfer format** (without it the second exposure crashes the driver) | 🔧 INDI 0001 | In the bundle |
+| Shared-memory image transfer to C++ programs on the Pi, such as PHD2 | 🔧 INDI 0004 | In the bundle |
+| Electrons per ADU and full well, ZWO cameras | 🔧 INDI 3rd-party 0001 | In the bundle |
+| Full well, QHY cameras 🧪 | 🔧 INDI 3rd-party 0002 | In the bundle |
+| Changing the guide camera of a profile on a PHD2 with no screen | 🔧 PHD2 0006 | In the bundle |
+| Guiding with a camera that sends compressed frames | 🔧 PHD2 0007, 0008 | In the bundle |
+| Calibration kept when the camera reconnects | 🔧 PHD2 0009 | In the bundle |
+| Guiding settings kept through a stop or power cut | 🔧 PHD2 0010 | In the bundle |
+| Ekos keeps trying to reconnect to PHD2 beyond 30 seconds | 🔧 KStars 0002 🧪 | Your computer |
+| Meridian flip that recovers after tracking is lost | 🔧 KStars 0001 🧪 | Your computer |
+| Looping compressed frames into KStars without it crashing | 🔧 KStars 0003 | Your computer |
+
+## Network
+
+- Its own Wi-Fi hotspot out of the box (`cosmostro` / `cosmostro`, changed at first sign-in)
+- Hotspot choice of radio (5 GHz or 2.4 GHz, channel and width) and WPA2 or WPA3, limited to what
+  the radio and country allow; settings that will not start are undone. WPA3 goes back to WPA2 if
+  no device gets in within 3 minutes
+- Joins saved Wi-Fi networks, in an order you choose, including hidden ones; scan and pick from a
+  paged list
+- Checks that traffic really gets through a joined network, and shows the result
+- Falls back to the hotspot when a network is lost or not there, after a delay you set; from the
+  hotspot it rejoins a known network when nobody is connected to the hotspot
+- Switch between hotspot and Wi-Fi from the page, or by holding an optional button (GPIO 17); an
+  optional LED (GPIO 27) shows the state 🧪
+- Wired port: automatic, share (the Pi gives out addresses) or static
+- IPv6 and IPv4
+- Captive portal: a phone joining the hotspot is shown a welcome page with the address, and can
+  stay on the network without internet
+- Hotspot and shared-cable devices get internet through the Pi only after signing in
+- Connectivity test: router, name lookup, internet
+- Reachable by name (`cosmostro.local`) and over HTTPS, with a certificate the Pi makes itself
+- Remote access through Tailscale: connect, sign-in link, disconnect, sign out, peers and whether
+  each is direct or relayed, sign-in expiry
+
+## The web page
+
+- Made for a phone, red on black, in tabs
+- Before signing in: the unit's name, connected devices, health, the mount's time and place, and
+  warnings. Nothing can be changed there
+- Buttons acknowledge a tap at once and show whether it worked
+- Status chips for time, location, mount and guider
+
+## Time, location and mount
+
+- The phone sets the Pi's clock and time zone just by opening the page; internet time wins when
+  there is any. The clock is not stepped by itself while guiding
+- Location from the phone's GPS, from pasted coordinates, or from saved sites (up to 20)
+- A location must be confirmed after each power-on before it is sent to the mount
+- Time and location written to the mount, with the result shown, and **Send again** 🧪
+- The mount's own time and position shown at the top of the page 🧪
+
+## Equipment (INDI)
+
+- INDI server on port 7624 for Ekos, KStars and any other INDI client
+- Add and remove drivers from the page; they start again after a restart
+- Connect devices; connected ones reconnect by themselves
+- View and change device settings, grouped as in other INDI control panels, and save them in the
+  driver
+- Driver messages
+- Camera native transfer format 🔧 **INDI** 0001
+- Camera video stream preview 🛡️ INDI 0002
+- Shared-memory transfer between programs on the Pi 🔧 **INDI** 0004
+- ZWO electrons per ADU and full well, as `CCD_GAIN_INFO` and the FITS `EGAIN` keyword
+  🔧 **INDI** 3rd-party 0001. Full well is where the converter clips, not a measured well depth
+- QHY full well, where the camera's library has it 🔧 **INDI** 3rd-party 0002 🧪
+- QHY and ZWO libraries and firmware downloaded on request, checked before installing
+- A camera PHD2 is using cannot be exposed, reconfigured or disconnected from the page 🧪
+- Warning when two programs seem to be taking exposures on one camera 🧪. INDI has no notion of
+  who owns a device, so other INDI programs are warned about, not blocked
+
+### Compression relay (`indi_zrelay`)
+
+For camera drivers that cannot compress images themselves. Try the driver's own Compression switch
+first.
+
+- An optional INDI driver offering a second port (7626) that sends FITS images compressed, pixels
+  unchanged
+- Enable, disable and move its port from any INDI client; a port in use is refused
+- Also available on its own for other INDI servers ([relay-package](relay-package/README.md))
+- KStars receiving these frames 🔧 **KStars** 0003 🧪, or the relay's **Unpatched clients** switch
+- PHD2 receiving these frames 🔧 **PHD2** 0007, 0008, or point it at port 7624
+
+## Alpaca (Windows and other ASCOM programs)
+
+Cosmostro Alpaca Server, an INDI driver that is on by default. No patches needed, except for the
+real gain values. Details in [its README](alpaca-driver/README.md). SharpCap and NINA 🧪.
+
+- Telescope 🧪, camera, focuser 🧪, filter wheel 🧪 and rotator 🧪
+- Discovery over IPv4 and IPv6
+- `ImageBytes` or JSON, with gzip when asked
+- **Camera:** exposure and abort, binning, subframe, gain, offset, sensor and Bayer information,
+  cooler and temperature 🧪, pulse guiding through the camera's guide port 🧪
+- **Telescope:** slewing to coordinates and alt-az, sync, abort, park and unpark, find home,
+  tracking and tracking rates, manual axis movement, pulse guiding, guide rates, side of pier,
+  site and date
+- **Focuser:** move, halt, position, temperature. **Filter wheel:** position and names.
+  **Rotator:** move, sync, reverse, halt
+- Real electrons per ADU and full well 🔧 **INDI** 3rd-party 0001 and 0002 (placeholders without)
+- One Alpaca program holds a camera at a time; a camera PHD2 is guiding with is refused 🧪
+- On, off, port and discovery settable from any INDI client
+- Not offered: dome, cover/calibrator, switches, weather, safety monitor
+
+## Guiding (PHD2)
+
+PHD2 runs on the Pi with no screen and is driven from the page. Ekos and other programs can also
+connect to it on port 4400, over IPv4 or IPv6. Calibration, guiding and dithering on a real sky 🧪.
+
+- Profiles: new, copy, delete, select. Calibration and darks belong to the profile
+- Equipment: guide camera, pulse guiding or ST4, mount, pixel size (read from the camera),
+  focal length, binning
+- Connect, disconnect, loop, find a star, guide, dither, stop
+- Changing the guide camera without PHD2 hanging on a question nobody can see 🔧 **PHD2** 0006
+- Frame view with tap to select a star, exposure and gain
+- Zoomed guide star and its brightness profile while guiding
+- Error figures (RMS), SNR and star size, running log
+- Calibration plot, clear calibration, flip after meridian
+- Guiding algorithm settings
+- Dark library built from the page, or imported from darks shot in Ekos
+- Shows which clients are connected, and asks before stopping under them
+- Activity bar showing exposures in progress, and a warning when frames stop arriving
+- Reconnects equipment PHD2 lost and resumes looping or guiding 🧪 🛡️ PHD2 0002, 0005
+- A stuck guide pulse does not hang guiding 🔧 **PHD2** 0003 🧪
+- Mount or driver restarts do not crash PHD2 🛡️ PHD2 0002, 0004, 0005
+- A slow network client receives whole messages 🛡️ PHD2 0001
+- Compressed frames from the camera driver 🔧 **PHD2** 0007, 0008
+- Calibration not cleared by a repeated "pixel size changed" 🔧 **PHD2** 0009
+- Settings saved while running 🔧 **PHD2** 0010
+
+## KStars and Ekos on your computer
+
+Stock KStars works as an INDI client and can use the Pi's PHD2. These fixes are optional, are
+**not** part of cosmostro's install, and need KStars 3.8.6 built from source with the patch:
+
+- Meridian flip no longer deadlocks after tracking loss 🔧 **KStars** 0001 🧪
+- Ekos keeps reconnecting to PHD2 🔧 **KStars** 0002 🧪
+- No crash loading compressed frames 🔧 **KStars** 0003
+
+## Looking after the unit
+
+- Name the unit: page heading, hostname and hotspot name together
+- Health: power supply, temperature, card space, Wi-Fi, cable, USB sockets
+- List of what is in each USB port (Pi 5)
+- **Reset** a USB port without unplugging: refused while PHD2 is working, or for a port holding a
+  drive
+- Download diagnostics, with passwords, locations and account names left out 🧪
+- Logs kept across restarts
+- Time zone, language and Wi-Fi country
+- Reboot, shut down, log out
+- Restore defaults: erases all configuration, as if new 🧪
+
+## Security
+
+- Default passwords must be changed before anything else works
+- Admin password change; sessions end after 12 hours; repeated wrong passwords are slowed
+- Web page, Alpaca and relay serve only local and Tailscale addresses
+- SSH off by default, switched on from the page with the admin password
+- **INDI and Alpaca have no passwords.** Do not expose the Pi to the internet
+
+## Installing and trying it
+
+- One installer on stock Raspberry Pi OS Lite ([INSTALL.md](INSTALL.md)) 🧪; updating keeps your
+  settings 🧪
+- Built on a Raspberry Pi 5; Raspberry Pi 4 🧪
+- Runs on any computer with simulated hardware: `python3 -m cosmostro --simulate`

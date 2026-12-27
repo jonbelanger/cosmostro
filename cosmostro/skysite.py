@@ -296,6 +296,35 @@ class SkySite:
             return "ok"
         return "refused" if prop["state"] == "Alert" else "changed"
 
+    def mount_reading(self):
+        """The first connected mount's own time and position, for the top of the page.
+
+        INDI reports a mount's time when it is set or read, not as it ticks: it is counted
+        forward from then. None without a mount."""
+        with self.lock:
+            for name, (since, props) in sorted(self._mounts().items()):
+                if since is None:
+                    continue
+                found = {"name": name, "time": None, "offset": self.offset_seconds(), "lat": None, "lon": None}
+                clock = props.get("TIME_UTC")
+                record = self.sent.get(name, {})
+                try:
+                    told = datetime.datetime.fromisoformat(clock["values"]["UTC"][:19]) \
+                        .replace(tzinfo=datetime.timezone.utc).timestamp()
+                    shift = record.get("shift", 0) if record.get("since") == since else 0
+                    found["time"] = told - shift + (time.monotonic() - clock["changed"])
+                except (KeyError, TypeError, ValueError):
+                    pass  # it has not said
+                try:
+                    values = props["GEOGRAPHIC_COORD"]["values"]
+                    lat, lon = float(values["LAT"]), (float(values["LONG"]) + 180) % 360 - 180
+                    if (lat, float(values["LONG"])) != (0, 0):
+                        found.update(lat=round(lat, 4), lon=round(lon, 4))
+                except (KeyError, ValueError):
+                    pass
+                return found
+            return None
+
     def resend(self):
         with self.lock:
             self.sent.clear()

@@ -9,6 +9,11 @@ function say(text, bad) {
 
 function show(view) {
   for (const id of ["login", "passwords", "app"]) $("#" + id).hidden = id !== view;
+  // Signed in, devices and health sit beside the logo. Before that they go under the form.
+  // The mount stays with the logo either way, so it is above the login boxes.
+  if (view === "app") $("#mount-box").before($("#info-box"));
+  else $("#below").append($("#info-box"));
+  fitName();
 }
 
 async function api(path, body, signal) {
@@ -225,7 +230,8 @@ async function load() {
   await refreshNetworks();
   const settings = await api("settings");
   const form = $("#settings");
-  form.hostname.value = settings.hostname || "";
+  form.elements.name.maxLength = UNIT_MAX;
+  form.elements.name.value = status.unit_name || settings.hostname || "";
   form.lost_timeout.value = status.lost_timeout;
   fill(form.timezone, (settings.timezones || []).map((v) => [v, v]), settings.timezone);
   fill(form.locale, (settings.locales || []).map((v) => [v, v]), settings.locale);
@@ -239,6 +245,133 @@ async function load() {
   clearInterval(timer);
   timer = setInterval(() => refreshStatus().catch(() => say("Appliance not reachable")), 5000);
 }
+
+// Names are cut to fit, never wrapped.
+const UNIT_MAX = 16, DEVICE_MAX = 18;
+const cut = (text, most) => text.length > most ? text.slice(0, most - 1).trimEnd() + "…" : text;
+let unitName = "cosmostro";
+// The logo is as tall as the box beside it, with the name centred between the two. Where
+// the screen is too narrow for that, the name goes under the logo. The name never wraps.
+function fitName() {
+  const head = $("#head"), box = $("#info-box"), logo = $("#logo"), h = $("#unit");
+  const beside = box.parentElement === head && !box.hidden;
+  const gap = 8, tall = beside ? box.offsetHeight : 104, wide = head.clientWidth - (beside ? box.offsetWidth + gap : 0);
+  head.classList.remove("stacked");
+  h.textContent = cut(unitName, UNIT_MAX);
+  h.style.width = "max-content";
+  let size = 20, side = 0;
+  for (; size >= 14; size--) {
+    h.style.fontSize = `${size}px`;
+    side = Math.min(tall, wide - gap - h.offsetWidth);
+    if (side >= tall * 0.6) break;
+  }
+  h.style.width = "";
+  if (side < tall * 0.6) {
+    head.classList.add("stacked");
+    size = 20;
+    side = Math.min(wide, tall - 30);
+    h.style.fontSize = `${size}px`;
+  }
+  logo.style.width = logo.style.height = `${side}px`;
+  h.style.maxWidth = head.classList.contains("stacked") ? `${Math.max(side, wide)}px` : "";
+  let most = UNIT_MAX;
+  while (h.scrollWidth > h.clientWidth && size > 13) h.style.fontSize = `${--size}px`;
+  while (h.scrollWidth > h.clientWidth && most > 4) h.textContent = cut(unitName, --most);
+  h.title = unitName;
+}
+addEventListener("resize", fitName);
+
+// The mount's clock, in the time zone of the site, ticking between answers from the Pi.
+let mount = null;
+function drawMount() {
+  $("#mount-box").hidden = !mount;
+  if (!mount) return;
+  $("#mount-name").textContent = `Mount: ${mount.name.replace(/ Simulator$/, " Sim")}`;
+  let when = "Time not reported";
+  if (mount.time !== null) {
+    const local = new Date((mount.time + mount.offset + (Date.now() - mount.read) / 1000) * 1000).toISOString();
+    const hours = mount.offset / 3600;
+    when = `${local.slice(0, 10)} ${local.slice(11, 19)} (UTC${hours < 0 ? "−" : "+"}${Math.abs(hours)})`;
+  }
+  $("#mount-time").textContent = when;
+  $("#mount-place").textContent = mount.lat === null ? "Location not set"
+    : `${Math.abs(mount.lat).toFixed(4)}° ${mount.lat < 0 ? "S" : "N"}  ${Math.abs(mount.lon).toFixed(4)}° ${mount.lon < 0 ? "W" : "E"}`;
+}
+setInterval(drawMount, 1000);
+
+// Redrawn only when something changes, so a tap is not swallowed.
+function drawSockets(sockets) {
+  const list = $("#usb-list");
+  if (list.dataset.key === JSON.stringify(sockets)) return;
+  list.dataset.key = JSON.stringify(sockets);
+  list.replaceChildren(...sockets.flatMap((s) => {
+    const row = element("dd", s.devices.join(", ") || "Empty");
+    if (s.devices.length) {
+      const button = element("button", "Reset", () => {
+        if (!confirm(`Reset ${s.port}: ${s.devices.join(", ")}? Whatever it is doing stops.`)) return;
+        act(() => press(button, () => api("usb/reset", { port: s.port })), `${s.port} was reset`);
+      });
+      row.append(button);
+    }
+    return [element("dt", s.port), row];
+  }));
+}
+
+// Who this is and whether it is well: shown even before signing in.
+async function refreshOverview() {
+  const found = await (await fetch("/api/overview")).json();
+  if (!found.name) return;
+  mount = found.mount && { ...found.mount, read: Date.now() };
+  drawMount();
+  unitName = found.name;
+  document.title = found.name;
+  const item = (level, text) => {
+    const li = element("li", text);
+    li.className = level;
+    return li;
+  };
+  // Short in the box; the whole sentence is in the warning below when it matters.
+  const short = (h) => h.id === "power" ? { ok: "Power", wait: "Power dipped", bad: "Power weak" }[h.level]
+    : h.id !== "disk" && h.id !== "heat" ? h.text
+    : h.id === "disk" ? h.text.replace("Card nearly full: ", "") : h.text.replace(/ and .*/, "");
+  // One dot for each socket, filled when something is in it.
+  const sockets = ["USB 3", "USB 2"].map((kind) => {
+    const these = found.usb.filter((s) => s.kind === kind);
+    if (!these.length) return null;
+    const li = element("li", kind);
+    li.className = "sockets";
+    li.title = these.map((s) => `${s.port}: ${s.devices.join(", ") || "empty"}`).join("\n");
+    li.append(...these.map((s) => {
+      const dot = element("i", "");
+      dot.className = s.devices.length ? "used" : "";
+      return dot;
+    }));
+    return li;
+  }).filter(Boolean);
+  $("#health").replaceChildren(...found.health.map((h) => item(h.level, short(h))), ...sockets);
+  $("#usb").hidden = !found.usb.length;
+  drawSockets(found.usb);
+  // Connected first. "ZWO CCD ASI294MC Pro" is the ASI294MC Pro to its owner.
+  const devices = [...found.devices].sort((a, b) => (a.state === "off") - (b.state === "off") || a.name.localeCompare(b.name));
+  $("#lamps").replaceChildren(...devices.map((d) => {
+    const li = item(d.state, "");
+    li.title = d.name;
+    li.append(element("span", cut(d.name.replace(/^\w+ CCD (?=\S)/, "").replace(/ Simulator$/, " Sim"), DEVICE_MAX)));
+    if (d.use) li.append(element("small", d.use));
+    return li;
+  }));
+  $("#info-box").hidden = !found.health.length && !found.devices.length;
+  $("#devices-part").hidden = !found.devices.length;
+  fitName();
+  const warnings = [...found.health.filter((h) => h.level === "bad").map((h) => h.text), ...found.warnings];
+  $("#warnings").replaceChildren(...warnings.map((w) => {
+    const p = element("p", w);
+    p.className = "bad";
+    return p;
+  }));
+}
+refreshOverview().catch(() => {});
+setInterval(() => refreshOverview().catch(() => {}), 4000);
 
 function submit(id, handler, done) {
   $(id).onsubmit = (event) => {

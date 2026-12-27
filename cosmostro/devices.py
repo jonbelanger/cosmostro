@@ -18,6 +18,10 @@ from .netbase import NetError
 log = logging.getLogger("cosmostro")
 
 KINDS = ("Text", "Number", "Switch", "Light", "BLOB")
+SOFTWARE = ("Compression Relay", "Cosmostro Alpaca Server")  # drivers that are not equipment
+# What a camera PHD2 is using must not be told from the Devices page. Gain and offset may.
+GUIDING_HOLDS = ("CCD_EXPOSURE", "CCD_ABORT_EXPOSURE", "CCD_BINNING", "CCD_FRAME", "CCD_CAPTURE_FORMAT",
+                 "CCD_VIDEO_STREAM", "UPLOAD_MODE")
 
 
 def load_catalog(folder: str = "/usr/share/indi") -> list:
@@ -58,6 +62,7 @@ class Devices:
         self.messages = []
         self.exposures = {}  # camera -> what its driver last said about exposing
         self.connected_at = {}  # device -> when it was last seen to connect
+        self.conflicts = {}  # camera -> when two programs were last seen to fight over it
         self.sock = None
         self.tried = set()  # devices already auto-connected since they appeared
         self.notify = lambda text, kind="info": None  # told when a device comes or goes
@@ -135,6 +140,7 @@ class Devices:
                 self.devices.clear()
                 self.exposures.clear()
                 self.connected_at.clear()
+                self.conflicts.clear()
                 self.tried.clear()
             stop.wait(3)
 
@@ -221,14 +227,42 @@ class Devices:
                                                   "duration": 0.0, "done": None,
                                                   "failed": False})
         if message.get("state") == "Busy":
+            try:
+                left = float(message[0].text)
+            except (IndexError, TypeError, ValueError):
+                return
             if not seen["busy"]:
-                try:
-                    left = float(message[0].text)
-                except (IndexError, TypeError, ValueError):
-                    return
                 seen.update(busy=True, started=now, duration=left, failed=False)
+            elif left > 0.5:
+                # The countdown only runs down. If it jumps, another exposure was asked for
+                # on top of this one: INDI lets any program do that.
+                expected = seen["left"] - (now - seen["at"])
+                if left > seen["left"] + 0.5 or left < expected - 3:
+                    self._conflict(device, now)
+                    seen.update(started=now, duration=left)
+            seen.update(left=left, at=now)
         elif seen["busy"] or message.get("state") == "Alert":
             seen.update(busy=False, done=now, failed=message.get("state") == "Alert")
+
+    def _conflict(self, device: str, now: float):
+        if now - self.conflicts.get(device, float("-inf")) > 30:
+            text = "%s: a second program asked for a picture during an exposure" % device
+            log.warning(text)
+            self.notify(text, "warn")
+        self.conflicts[device] = now
+
+    def lights(self) -> list:
+        """Every piece of equipment with its state: on, off or bad."""
+        with self.lock:
+            return [{"name": name, "state": "bad" if props.get("CONNECTION", {}).get("state") == "Alert"
+                     else "on" if self._connected(name) else "off"}
+                    for name, props in sorted(self.devices.items()) if name not in SOFTWARE]
+
+    def warnings(self) -> list:
+        with self.lock:
+            now = time.monotonic()
+            return ["%s: two programs are asking it for pictures. Stop one of them." % name
+                    for name, at in sorted(self.conflicts.items()) if now - at < 60]
 
     def exposure(self, device: str):
         """Ages in seconds rather than times, so the page's clock does not matter."""

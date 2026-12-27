@@ -164,6 +164,62 @@ class AlpacaTests(unittest.TestCase):
         lists = json.loads(self.call("/api/v1/camera/0/imagearray?clientid=1")[0])["Value"]
         self.assertEqual(lists[123][45], pixel(123, 45))
 
+    def until_state(self, wanted):
+        deadline = time.monotonic() + 5
+        while self.cam("camerastate")["Value"] != wanted:
+            self.assertLess(time.monotonic(), deadline, "camera state")
+            time.sleep(0.05)
+
+    def test_2a_another_program_is_exposing(self):
+        self.cam("connected", {"Connected": "True"})
+        self.pretend.vector("set", "Number", "CCD_EXPOSURE", {"CCD_EXPOSURE_VALUE": 2}, "Busy")
+        self.until_state(2)
+        refused = self.cam("startexposure", {"Duration": 1, "Light": "True"})
+        self.assertEqual(refused["ErrorNumber"], 0x40B)
+        self.assertIn("in use", refused["ErrorMessage"])
+        self.pretend.vector("set", "Number", "CCD_EXPOSURE", {"CCD_EXPOSURE_VALUE": 0})
+        self.until_state(0)
+
+    def until_gain_info(self, electrons_per_adu, full_well):
+        deadline = time.monotonic() + 5
+        wanted = [electrons_per_adu, full_well]
+        while [self.cam(m)["Value"] for m in ("electronsperadu", "fullwellcapacity")] != wanted:
+            self.assertLess(time.monotonic(), deadline, wanted)
+            time.sleep(0.05)
+
+    def test_2b_gain_info_from_the_driver(self):
+        self.cam("connected", {"Connected": "True"})
+        self.until_gain_info(1.0, 65535.0)  # a driver that does not say
+        send = lambda tag, **values: self.pretend.vector(tag, "Number", "CCD_GAIN_INFO", values)
+        send("def", ELECTRONS_PER_ADU=0.25, FULL_WELL=16420)
+        self.until_gain_info(0.25, 16420.0)
+        send("set", ELECTRONS_PER_ADU=0, FULL_WELL=0)  # unknown, as when binned
+        self.until_gain_info(1.0, 65535.0)
+        send("def", FULL_WELL=40000)  # QHY gives only this one
+        self.until_gain_info(1.0, 40000.0)
+        self.pretend.conn.sendall(b'<delProperty device="Cam" name="CCD_GAIN_INFO"/>')
+        self.until_gain_info(1.0, 65535.0)
+
+    def test_2c_the_first_to_take_a_picture_has_the_camera(self):
+        camera = self.registry.find("camera", 0)
+        self.cam("connected", {"Connected": "true"}, client=2)
+        self.cam("startexposure", {"Duration": "0.1", "Light": "true"})
+        self.until_state(0)
+        for member, values in (("startexposure", {"Duration": "0.1", "Light": "true"}), ("binx", {"BinX": "1"}),
+                               ("abortexposure", {})):
+            reply = self.cam(member, values, client=2)
+            self.assertEqual(0x40B, reply["ErrorNumber"], member)
+        self.assertEqual(0, self.cam("binx", {"BinX": "1"})["ErrorNumber"])
+        camera.held_until = 0  # quiet for long enough
+        self.assertEqual(0, self.cam("binx", {"BinX": "1"}, client=2)["ErrorNumber"])
+
+        camera.taken = lambda name: True
+        self.addCleanup(setattr, camera, "taken", lambda name: False)
+        reply = self.cam("startexposure", {"Duration": "0.1", "Light": "true"})
+        self.assertEqual(0x40B, reply["ErrorNumber"])
+        self.assertIn("PHD2", reply["ErrorMessage"])
+        self.cam("connected", {"Connected": "false"}, client=2)
+
     def test_3_ranges_and_leaving(self):
         self.cam("connected", {"Connected": "True"})
         self.cam("numx", {"NumX": WIDTH + 1})

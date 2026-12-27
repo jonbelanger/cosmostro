@@ -1,6 +1,6 @@
 # Patches
 
-Against INDI v2.2.6.1, PHD2 v2.6.14 and KStars 3.8.6 (`stable-3.8.6`). Apply with `git apply`.
+Against INDI and its 3rd-party drivers v2.2.6.1, PHD2 v2.6.14 and KStars 3.8.6 (`stable-3.8.6`). Apply with `git apply`.
 Free for anyone to use, including the projects they change, each under that project's licence.
 Some are backports of other people's upstream work, as marked: credit for those is theirs.
 Several narrow a problem and do not remove it; the patch says so. Most have not been tried against
@@ -13,6 +13,13 @@ real equipment.
 | 0001 | Camera drivers crash on the second exposure in native transfer format |
 | 0002 | Crash in the video stream preview (backport; author Jasem Mutlaq) |
 | 0004 | Local clients never used shared memory for images: the localhost test was always false |
+
+## INDI 3rd-party drivers (LGPL-2.1-or-later)
+
+| Patch | Adds |
+|---|---|
+| 0001 | ZWO: electrons per ADU and full well (`CCD_GAIN_INFO`), and the `EGAIN` FITS keyword. Unknown when binned or in RGB24/Y8. Full well is where the ADC clips, not a measured well depth. On colour cameras, set white balance to 50/50 or the values hold for green only |
+| 0002 | QHY: full well (`CCD_GAIN_INFO`), on cameras whose library has the curve. No electrons per ADU: the library does not say what an ADU is |
 
 ## PHD2 (BSD-3-Clause)
 

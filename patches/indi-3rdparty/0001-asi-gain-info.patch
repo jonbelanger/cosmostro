@@ -1,0 +1,155 @@
+indi-asi: report electrons per ADU and full well
+
+Read-only CCD_GAIN_INFO (ELECTRONS_PER_ADU, FULL_WELL) and the EGAIN FITS keyword, from the
+SDK's ElecPerADU, which follows the gain, scaled from the ADC depth to the 8 or 16 bit data.
+FULL_WELL is the ADC's clip level in electrons. Both are 0 (unknown) when binned or in
+RGB24/Y8. On colour cameras the values are for green, and for all pixels at neutral white
+balance (WB_R = WB_B = 50): the SDK scales red and blue in the raw data by WB / 50.
+Tried on an ASI294MC Pro.
+
+diff --git a/indi-asi/asi_base.cpp b/indi-asi/asi_base.cpp
+index 6d11d0a..7abe262 100644
+--- a/indi-asi/asi_base.cpp
++++ b/indi-asi/asi_base.cpp
+@@ -435,6 +435,10 @@ bool ASIBase::initProperties()
+     ADCDepthNP[0].fill("BITS", "Bits", "%2.0f", 0, 32, 1, mCameraInfo.BitDepth);
+     ADCDepthNP.fill(getDeviceName(), "ADC_DEPTH", "ADC Depth", IMAGE_INFO_TAB, IP_RO, 60, IPS_IDLE);
+ 
++    GainInfoNP[ELECTRONS_PER_ADU].fill("ELECTRONS_PER_ADU", "e-/ADU", "%.4f", 0, 1000, 0, 0);
++    GainInfoNP[FULL_WELL].fill("FULL_WELL", "Full well (e-)", "%.f", 0, 1e7, 0, 0);
++    GainInfoNP.fill(getDeviceName(), "CCD_GAIN_INFO", "Gain Info", IMAGE_INFO_TAB, IP_RO, 60, IPS_IDLE);
++
+     SDKVersionSP[0].fill("VERSION", "Version", ASIGetSDKVersion());
+     SDKVersionSP.fill(getDeviceName(), "SDK", "SDK", INFO_TAB, IP_RO, 60, IPS_IDLE);
+ 
+@@ -509,6 +513,12 @@ bool ASIBase::updateProperties()
+         // Let's get parameters now from CCD
+         setupParams();
+ 
++        if (mCameraInfo.ElecPerADU > 0 && mCameraInfo.BitDepth > 0)
++        {
++            defineProperty(GainInfoNP);
++            updateGainInfo();
++        }
++
+         if (HasCooler())
+         {
+             defineProperty(CoolerNP);
+@@ -601,6 +611,7 @@ bool ASIBase::updateProperties()
+             deleteProperty(SerialNumberTP);
+         }
+         deleteProperty(ADCDepthNP);
++        deleteProperty(GainInfoNP);
+         deleteProperty(USBResetSP);
+     }
+ 
+@@ -879,6 +890,7 @@ bool ASIBase::ISNewNumber(const char *dev, const char *name, double values[], ch
+ 
+             ControlNP.setState(IPS_OK);
+             ControlNP.apply();
++            updateGainInfo();
+             saveConfig(ControlNP);
+             return true;
+         }
+@@ -939,6 +951,7 @@ bool ASIBase::ISNewSwitch(const char *dev, const char *name, ISState *states, ch
+ 
+             ControlSP.setState(IPS_OK);
+             ControlSP.apply();
++            updateGainInfo();
+             saveConfig(ControlSP);
+             return true;
+         }
+@@ -1097,6 +1110,7 @@ bool ASIBase::setVideoFormat(uint8_t index)
+ 
+     VideoFormatSP.setState(IPS_OK);
+     VideoFormatSP.apply();
++    updateGainInfo();
+     return true;
+ }
+ 
+@@ -1297,7 +1311,9 @@ bool ASIBase::UpdateCCDBin(int binx, int biny)
+     PrimaryCCD.setBin(binx, binx);
+ 
+     // The current frame may be rounded down for the previous binning
+-    return UpdateCCDFrame(mRequestedFrameX, mRequestedFrameY, mRequestedFrameW, mRequestedFrameH);
++    const bool rc = UpdateCCDFrame(mRequestedFrameX, mRequestedFrameY, mRequestedFrameW, mRequestedFrameH);
++    updateGainInfo();
++    return rc;
+ }
+ 
+ /* Downloads the image from the CCD.
+@@ -1673,6 +1689,32 @@ void ASIBase::updateControls()
+     ControlSP.apply();
+ }
+ 
++void ASIBase::updateGainInfo()
++{
++    if (mCameraInfo.ElecPerADU <= 0 || mCameraInfo.BitDepth <= 0)
++        return;
++
++    double eGain = 0, fullWell = 0;
++
++    // The SDK computes ElecPerADU from the gain in force, in steps of the sensor's ADC.
++    // 0 means unknown: how binning and processed formats scale the data is not established.
++    ASI_CAMERA_INFO info;
++    const auto type = getImageType();
++    if ((type == ASI_IMG_RAW8 || type == ASI_IMG_RAW16) && PrimaryCCD.getBinX() == 1 &&
++            ASIGetCameraPropertyByID(mCameraInfo.CameraID, &info) == ASI_SUCCESS && info.ElecPerADU > 0)
++    {
++        // Image data fills 8 or 16 bits whatever the ADC depth
++        eGain = std::ldexp(info.ElecPerADU, info.BitDepth - PrimaryCCD.getBPP());
++        // Electrons at which the ADC clips. The SDK does not give the well depth of the pixel.
++        fullWell = info.ElecPerADU * ((1 << info.BitDepth) - 1);
++    }
++
++    GainInfoNP[ELECTRONS_PER_ADU].setValue(eGain);
++    GainInfoNP[FULL_WELL].setValue(fullWell);
++    GainInfoNP.setState(eGain > 0 ? IPS_OK : IPS_IDLE);
++    GainInfoNP.apply();
++}
++
+ void ASIBase::updateRecorderFormat()
+ {
+     mCurrentVideoFormat = getImageType();
+@@ -1693,7 +1735,12 @@ void ASIBase::addFITSKeywords(INDI::CCDChip *targetChip, std::vector<INDI::FITSR
+ {
+     INDI::CCD::addFITSKeywords(targetChip, fitsKeywords);
+ 
+-    // e-/ADU
++    updateGainInfo();
++    if (GainInfoNP[ELECTRONS_PER_ADU].getValue() > 0)
++    {
++        fitsKeywords.push_back({"EGAIN", GainInfoNP[ELECTRONS_PER_ADU].getValue(), 5, "Electrons per ADU"});
++    }
++
+     auto np = ControlNP.findWidgetByName("Gain");
+     if (np)
+     {
+diff --git a/indi-asi/asi_base.h b/indi-asi/asi_base.h
+index efac80e..15f30bc 100644
+--- a/indi-asi/asi_base.h
++++ b/indi-asi/asi_base.h
+@@ -127,6 +127,9 @@ class ASIBase : public INDI::CCD
+         /** Return user selected image type */
+         ASI_IMG_TYPE getImageType() const;
+ 
++        /** Electrons per ADU and full well for the current gain, binning and format */
++        void updateGainInfo();
++
+         /** Update SER recorder video format */
+         void updateRecorderFormat();
+ 
+@@ -160,6 +163,13 @@ class ASIBase : public INDI::CCD
+         INDI::PropertyText    SDKVersionSP {1};
+         INDI::PropertyText    SerialNumberTP {1};
+ 
++        INDI::PropertyNumber  GainInfoNP {2};
++        enum
++        {
++            ELECTRONS_PER_ADU,
++            FULL_WELL
++        };
++
+         INDI::PropertyNumber  BlinkNP {2};
+         enum
+         {

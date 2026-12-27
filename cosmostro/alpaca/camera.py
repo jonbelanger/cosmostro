@@ -8,6 +8,10 @@ from .base import AlpacaError, DRIVER_ERROR, constant, invalid, params, refused,
 IDLE, WAITING, EXPOSING, READING, DOWNLOAD, ERROR = range(6)
 CFA_OFFSETS = {"RGGB": (0, 0), "GRBG": (1, 0), "GBRG": (0, 1), "BGGR": (1, 1)}
 EXPOSURE = "CCD_EXPOSURE"
+HOLD = 15  # seconds after its picture that the program which took it still has the camera
+# What another program may not do to a camera that is held.
+HELD = ("startexposure", "abortexposure", "stopexposure", "binx", "biny", "startx", "starty", "numx",
+        "numy", "gain", "offset", "readoutmode", "setccdtemperature", "cooleron")
 
 
 class Camera(base.Device):
@@ -18,7 +22,23 @@ class Camera(base.Device):
 
     def __init__(self, indi, name, driver):
         super().__init__(indi, name, driver)
+        self.taken = lambda name: False  # set by the server: is PHD2 using it?
+        self.holder, self.held_until = None, 0.0
         self.forget()
+
+    def allow(self, member, client):
+        """First to take a picture has the camera, until it has been quiet for a while."""
+        if member not in HELD:
+            return
+        with self.lock:
+            now = time.time()
+            if self.holder is not None and self.holder != client and self.holder in self.clients \
+                    and (self.awaiting or now < self.held_until):
+                refused("The camera is in use by another Alpaca program")
+            if member == "startexposure":
+                if self.taken(self.name):
+                    refused("The camera is in use by PHD2 for guiding")
+                self.holder = client
 
     def forget(self):
         """A new session starts with a full frame, no binning and no image."""
@@ -52,6 +72,7 @@ class Camera(base.Device):
                 self.failed = str(e)
                 print(f"{self.name}: {e}", flush=True)
             self.awaiting = False
+            self.held_until = time.time() + HOLD
             self._restore()
 
     def changed(self, prop):
@@ -84,12 +105,13 @@ class Camera(base.Device):
     def get_maxadu(self):
         return (1 << int(self.info("CCD_BITSPERPIXEL") or 16)) - 1
 
-    # INDI does not report these two; they are placeholders, not measurements.
+    # Our patched ZWO and QHY drivers report these in CCD_GAIN_INFO; 0 or absent means unknown,
+    # and then these two are placeholders, not measurements.
     def get_electronsperadu(self):
-        return 1.0
+        return self.get("CCD_GAIN_INFO", "ELECTRONS_PER_ADU", 0) or 1.0
 
     def get_fullwellcapacity(self):
-        return float(self.get_maxadu())
+        return self.get("CCD_GAIN_INFO", "FULL_WELL", 0) or float(self.get_maxadu())
 
     def get_sensorname(self):
         return ""
@@ -203,6 +225,8 @@ class Camera(base.Device):
                 invalid("The subframe does not fit the sensor")
             if self.awaiting:
                 refused("An exposure is already running")
+            if self.busy(EXPOSURE):  # starting over it would mix up whose picture is whose
+                refused("The camera is in use by another program, such as PHD2 while it loops or guides")
             # Another program may have left the camera saving locally or sending its own format.
             if self.on("UPLOAD_MODE") == "UPLOAD_LOCAL":
                 self.restore_upload = "UPLOAD_LOCAL"
@@ -215,6 +239,7 @@ class Camera(base.Device):
             self.image, self.failed, self.awaiting = None, "", True
             self.duration, self.started = Duration, time.time()
             self.started_text = base.utc_text(self.started)[:-1]
+            self.held_until = time.time() + Duration + HOLD
             self.set(EXPOSURE, CCD_EXPOSURE_VALUE=max(Duration, low))
 
     def _shape(self, width, height):

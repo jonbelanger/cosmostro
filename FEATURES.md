@@ -158,13 +158,19 @@ Stock KStars works as an INDI client and can use the Pi's PHD2. These fixes are 
 ## Looking after the unit
 
 - Name the unit: page heading, hostname and hotspot name together
-- Health: power supply, temperature, card space, Wi-Fi, cable, USB sockets
+- Health: power supply, temperature, card space, Wi-Fi, cable, USB sockets, USB power budget
 - List of what is in each USB port (Pi 5)
-- USB power budget (Pi 5): what the devices declare, or what you measured, against the Pi's shared
-  limit, with a warning when over it, and the voltage coming into the Pi
-- Switch to force the higher USB current limit (`usb_max_current_enable`, Pi 5); needs a restart, and the page says so until then
+- USB power budget (Pi 5) 🧪: what the devices declare, or what you measured, against the Pi's shared
+  limit of 1.6 A or 600 mA; every device listed biggest first; a warning, shown even before signing
+  in, that says how far over and which to move to a powered hub
+- The voltage coming into the Pi, and a warning when USB power was cut for drawing too much 🧪
+- Switch to force the higher USB current limit (`usb_max_current_enable`, Pi 5) 🧪; needs a restart,
+  and the page says so until then
 - **Reset** a USB port without unplugging: refused while PHD2 is working, or for a port holding a
-  drive
+  drive. The port stays powered
+- **Not possible on the Pi:** reading the current or voltage of one port, or switching off the power
+  of one port. The budget uses declared figures, not measurements
+- 12 V equipment is not seen or counted
 - Download diagnostics, with passwords, locations and account names left out 🧪
 - Logs kept across restarts
 - Time zone, language and Wi-Fi country
@@ -174,13 +180,17 @@ Stock KStars works as an INDI client and can use the Pi's PHD2. These fixes are 
 ## Security
 
 - Default passwords must be changed before anything else works
-- Admin password change; sessions end after 12 hours; repeated wrong passwords are slowed
-- Web page, Alpaca and relay serve only local and Tailscale addresses
-- Allow list for INDI, Alpaca, the relay, PHD2 and SSH, enforced by the firewall; private and
-  Tailscale addresses by default
-- List of the addresses that connected, and those refused
+- Admin password change; sessions end after 12 hours; 5 wrong passwords a minute from one address
+- Allow list for INDI, Alpaca, the relay, PHD2 and SSH, enforced by the firewall 🧪; private and
+  Tailscale addresses by default, edited under **System**
+- **Status → Connections:** the addresses that connected, and those refused, for up to 7 days or
+  since the Pi started 🧪
+- Web page over https open to any address once the default passwords are changed; to strangers who
+  have not signed in it shows only the unit's name. Plain http is for local addresses only
+- Protection against cross-site requests, DNS rebinding and framing; a strict content policy
 - SSH off by default, switched on from the page with the admin password
-- **INDI and Alpaca have no passwords.** Do not expose the Pi to the internet
+- **INDI, Alpaca and PHD2 have no passwords.** Do not forward ports to the Pi from your router.
+  What is and is not protected: [SECURITY.md](SECURITY.md)
 
 ## Installing and trying it
 

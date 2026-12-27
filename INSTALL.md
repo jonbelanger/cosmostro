@@ -54,6 +54,12 @@ Then:
 4. If you have a QHY or ZWO camera, give the Pi internet once, then use **Devices → Camera
    software** to download the maker's files.
 5. Under **Devices**, add the drivers for your equipment and connect them.
+6. With your equipment plugged in, look at **Status → USB ports** (Pi 5): it shows whether the devices
+   ask for more power than the ports give. See [the README](README.md#usb-power-and-what-the-pi-cannot-do).
+
+INDI, Alpaca, PHD2 and SSH answer only private and Tailscale addresses. If your computer is refused
+(for instance it has a public IPv6 address; **Status → Connections** shows it), add it under
+**System → Network access**.
 
 To have the Pi join your home Wi-Fi again, add the network under **Wi-Fi**. It falls back to the
 hotspot wherever that network cannot be found.

@@ -52,6 +52,6 @@ IPv6 access to PHD2's IPv4-only server.
 Version 0.5.0's compression is tested with generated images and `fpack` 4.6. It has not been
 tried with KStars.
 
-## Licence
+## License
 
 Apache License 2.0. Copyright 2026 Jon Belanger. See LICENSE and NOTICE.

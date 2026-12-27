@@ -1,7 +1,7 @@
 # Patches
 
 Against INDI and its 3rd-party drivers v2.2.6.1, PHD2 v2.6.14 and KStars 3.8.6 (`stable-3.8.6`). Apply with `git apply`.
-Free for anyone to use, including the projects they change, each under that project's licence.
+Free for anyone to use, including the projects they change, each under that project's license.
 Some are backports of other people's upstream work, as marked: credit for those is theirs.
 Several narrow a problem and do not remove it; the patch says so. Most have not been tried against
 real equipment.

@@ -5,7 +5,7 @@
 #   ./build-stack.sh        on any computer with Docker (fastest on an arm64 one)
 #
 # Writes to dist/:
-#   cosmostro-stack-N.tar.gz          the programs, their licences and the list of OS packages they need
+#   cosmostro-stack-N.tar.gz          the programs, their licenses and the list of OS packages they need
 #   cosmostro-stack-N-source.tar.gz   the source they were built from, patches applied
 # and records the bundle's checksum in versions.env.
 # QHY's and ZWO's libraries and firmware are left out of both: each Pi downloads them when asked.
@@ -74,7 +74,7 @@ done | grep . | grep -vE '/include/|\.a$|/qhy_[a-z_]*(test|bench)$' | sort -u > 
 cat build-libasi/install_manifest.txt build-libqhy/install_manifest.txt | sed '/^$/d' | sort -u > vendor
 comm -23 installed vendor > files
 
-# Licences, what was built, and the patches: they travel with the programs.
+# Licenses, what was built, and the patches: they travel with the programs.
 doc=/usr/share/doc/cosmostro-stack
 mkdir -p "$doc"
 for tree in indi indi-3rdparty indi-3rdparty/indi-asi indi-3rdparty/indi-qhy phd2; do

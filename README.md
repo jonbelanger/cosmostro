@@ -13,7 +13,7 @@ forever.
 The fixes cosmostro needs are published here, in [`patches/`](patches/README.md): crashes, lost
 connections and transfer bugs found while building it. **The authors of those projects, and anyone
 else, are welcome to use them.** I do not plan to submit them upstream myself. Each patch is under
-the licence of the project it changes.
+the license of the project it changes.
 
 ## Credits
 
@@ -33,6 +33,8 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 **Network**
 - Hotspot out of the box, or joins your Wi-Fi; falls back to the hotspot in the field
 - Sign-in before hotspot devices get internet; optional remote access through Tailscale
+- An allow list for INDI, Alpaca, the relay, PHD2 and SSH, enforced by the firewall
+- A list of the addresses that have connected, and those refused
 
 **Equipment**
 - INDI devices, added and run from the web page, with an optional compression relay
@@ -42,6 +44,7 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
   warned when two programs seem to be taking exposures on one camera. INDI itself has no notion of
   who owns a device, so INDI programs are warned about, not blocked
 - Reset a stuck USB device from the page, without touching the cable
+- USB power budget (Pi 5): see whether your devices ask for more than the Pi gives, and which ones
 
 **In the field**
 - Time and location from your phone to the Pi and the mount, and shown back from the mount
@@ -52,6 +55,25 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 
 QHY's and ZWO's libraries are **not** included: the page downloads them from the INDI project when
 you ask.
+
+## USB power, and what the Pi cannot do
+
+On a Pi 5 all four USB ports share one limit: 1.6 A with a supply detected as 5 V 5 A, otherwise
+600 mA. The page adds up what your devices ask for, warns when that is over the limit, and names
+the biggest ones. **System → USB current limit** forces 1.6 A (`usb_max_current_enable=1`); use it
+only with a supply that can give 5 A, and restart the Pi afterwards.
+
+Two things the Pi's hardware does not allow:
+
+- **No measurement per port.** Neither the current nor the voltage of a port or a device can be
+  read. The figures are what each device *declares* as its maximum, which may be far from what it
+  draws. If you have a USB meter, press **Set** and enter its reading. The one voltage shown is what
+  comes into the Pi.
+- **No power control per port.** The ports share one power switch, so a single port cannot be turned
+  off. **Reset** reconnects a device but leaves it powered. To switch one device off, or to take it
+  off the Pi's budget, use a powered hub (for switching, one that supports power control per port).
+
+12 V equipment is not seen or counted.
 
 ## Hardware and support
 
@@ -70,6 +92,8 @@ Flash Raspberry Pi OS Lite (64-bit), then run one command on the Pi. The steps a
     python3 -m cosmostro --simulate
 
 Open http://[::1]:8080/ and log in with `admin` / `admin`. Nothing on your computer is changed.
+The USB devices and connections shown are made up, and start over the USB budget so that the warning
+can be seen.
 
     python3 -m unittest discover -s tests -t .
 
@@ -91,8 +115,8 @@ list (System tab) reach them, the relay and SSH: by default, private and Tailsca
 web page over https is open to any address once the default passwords are changed. See
 [SECURITY.md](SECURITY.md).
 
-## Licence
+## License
 
 [Apache License 2.0](LICENSE). Use, copy, change and redistribute it; when you redistribute, keep
-the licence and the credit in [NOTICE](NOTICE). The patches are under their parent projects' licences.
+the license and the credit in [NOTICE](NOTICE). The patches are under their parent projects' licenses.
 The software installed alongside is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

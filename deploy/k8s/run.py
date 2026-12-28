@@ -81,6 +81,19 @@ def load_firmware(rules: dict):
         time.sleep(2)
 
 
+def raise_usb_memory():  # as 99-asi.rules does
+    """A large frame does not fit the kernel's usual 16 MB of USB buffers. The camera makers'
+    udev rules raise the limit, and a container has no udev. It is the node's setting."""
+    path = "/sys/module/usbcore/parameters/usbfs_memory_mb"
+    value = read(path)
+    if value.isdigit() and 0 < int(value) < 1024:  # 0 means no limit
+        try:
+            with open(path, "w") as f:
+                f.write("1024")
+        except OSError as error:
+            print("USB buffer limit left at %s MB: %s" % (value, error), flush=True)
+
+
 class Service:
     """A program kept running, as systemd would."""
 
@@ -160,6 +173,7 @@ def main():
     # and the node's own device permissions are left alone.
     usb = os.path.isdir("/dev/bus/usb")
     if usb:
+        raise_usb_memory()
         threading.Thread(target=load_firmware, args=(firmware_rules(),), daemon=True).start()
     Service(["indiserver", "-p", "7624", "-m", "512", "-r", "10", "-f", FIFO], root=usb)
     phd2 = Service(["xvfb-run", "--auto-servernum", "/usr/bin/phd2"], PHD2_UNATTENDED="1")

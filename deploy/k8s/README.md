@@ -34,7 +34,9 @@ INDI has no password, so it is not published. On the node, or with a kubeconfig:
 
 A second, separate copy at https://192.168.1.191:30444/, with USB access (a privileged pod with the
 node's `/dev`, so it has in effect root on that Pi). Its `indiserver` runs as root, and `run.py` loads
-camera firmware itself, because a container has no udev.
+camera firmware itself, because a container has no udev. For the same reason it raises the Pi's USB
+buffer limit (`usbfs_memory_mb`), without which large frames fail. That stays set on the node until
+it reboots.
 
     sh deploy/k8s/build-image-arm64.sh                        # on the PC, emulated, about 6 minutes
     sh deploy/k8s/build-image-arm64.sh load jon@192.168.50.151

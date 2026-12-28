@@ -66,7 +66,7 @@ function drawTime(clock) {
   const off = phone && Math.abs(apart) > 30;
   const level = !clock.source ? "bad" : off ? "bad" : "ok";
   lamp($("#time-state"), level,
-    !clock.source ? "The Pi does not have the right time" : off ? "Pi and this phone disagree" : "Pi time is set",
+    !clock.source ? "The clock has not been set" : off ? "The clock and this phone disagree" : "The clock is set",
     !clock.source ? "Press the button below on your phone."
       : off ? `${Math.round(Math.abs(apart))} seconds apart. Set it again.`
         : `From ${clock.source === "internet" ? "the internet" : "your phone"}. `
@@ -175,7 +175,7 @@ function locate() {
 
 $("#gps").onclick = (e) => act(() => press(e.target, locate), "Location set from this phone");
 $("#set-clock").onclick = (e) => act(() => press(e.target, async () => {
-  if (!phone && !confirm("This does not look like a phone. Set the Pi's clock from this computer?")) return;
+  if (!phone && !confirm("This does not look like a phone. Set the unit's clock from this computer?")) return;
   await sendClock(false);
   await refreshSite();
 }), "Time taken from this device");
@@ -245,7 +245,7 @@ $("#restore").onsubmit = (event) => {
   if (!confirm("Wipe everything and restart?\n\nERASED: passwords, hotspot settings, every saved Wi-Fi network, "
     + "wired settings, hostname, country, time zone, saved sites, guiding profiles, calibration, darks, "
     + "camera and mount driver settings. Nothing is kept.\n\n"
-    + "The Pi restarts with the hotspot “cosmostro”, password “cosmostro”. Join it and log in with admin / admin.")) return;
+    + "The unit restarts. With Wi-Fi it comes back as the hotspot “cosmostro”, password “cosmostro”. Log in with admin / admin.")) return;
   act(() => press(form.querySelector("button"), async () => {
     await api("restore", { current: form.current.value });
     form.reset();

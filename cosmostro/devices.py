@@ -5,6 +5,7 @@ properties are read over an ordinary INDI connection (images are never requested
 """
 
 import glob
+import http.client
 import json
 import logging
 import os
@@ -18,7 +19,8 @@ from .netbase import NetError
 log = logging.getLogger("cosmostro")
 
 KINDS = ("Text", "Number", "Switch", "Light", "BLOB")
-SOFTWARE = ("Compression Relay", "Cosmostro Alpaca Server")  # drivers that are not equipment
+ALPACA = "Cosmostro Alpaca Server"
+SOFTWARE = ("Compression Relay", ALPACA)  # drivers that are not equipment
 # What a camera PHD2 is using must not be told from the Devices page. Gain and offset may.
 GUIDING_HOLDS = ("CCD_EXPOSURE", "CCD_ABORT_EXPOSURE", "CCD_BINNING", "CCD_FRAME", "CCD_CAPTURE_FORMAT",
                  "CCD_VIDEO_STREAM", "UPLOAD_MODE")
@@ -303,6 +305,27 @@ class Devices:
                     "devices": [{"name": n, "connected": self._connected(n)}
                                 for n in sorted(self.devices)],
                     "messages": self.messages}
+
+    def alpaca(self) -> dict:
+        """What an Alpaca program asks for: the port, and each device's type and number."""
+        with self.lock:
+            props = self.devices.get(ALPACA, {})
+            value = lambda name, element: props.get(name, {}).get("elements", {}).get(element, {}).get("value")
+            port = value("ALPACA_PORT", "PORT") if value("ALPACA_ENABLE", "ENABLED") == "On" else None
+        off = {"port": None, "devices": []}
+        if not port:
+            return off
+        port = int(float(port))
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        try:  # the server's own list, so the numbers are the ones its clients are given
+            connection.request("GET", "/management/v1/configureddevices")
+            found = json.load(connection.getresponse())["Value"]
+        except (OSError, ValueError, KeyError, http.client.HTTPException):
+            return off
+        finally:
+            connection.close()
+        return {"port": port, "devices": [{"type": d["DeviceType"], "number": d["DeviceNumber"],
+                                           "name": d["DeviceName"]} for d in found]}
 
     def properties(self, device: str) -> list:
         with self.lock:

@@ -13,6 +13,7 @@ real equipment.
 | 0001 | Camera drivers crash on the second exposure in native transfer format |
 | 0002 | Crash in the video stream preview (backport; author Jasem Mutlaq) |
 | 0004 | Local clients never used shared memory for images: the localhost test was always false |
+| 0005 | `indiserver` refused or silently lost FIFO commands sent back to back, so a driver could fail to start. Linux only |
 
 ## INDI 3rd-party drivers (LGPL-2.1-or-later)
 

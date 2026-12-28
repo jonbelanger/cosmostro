@@ -7,6 +7,7 @@ were built from, and nothing is installed unless every file is exactly the one e
 import hashlib
 import logging
 import os
+import platform
 import socket
 import subprocess
 import tempfile
@@ -26,6 +27,18 @@ SOURCE = "https://%s/indilib/indi-3rdparty/%s/" % (HOST, TAG)
 def download(path: str) -> bytes:
     with urllib.request.urlopen(SOURCE + urllib.parse.quote(path), timeout=60) as response:
         return response.read(64 * 1024 * 1024)
+
+
+def vendors_here(machine: str = "") -> dict:
+    """The files for this processor. None for x86-64 until its bundle has been built, which
+    writes their list."""
+    if (machine or platform.machine()) != "x86_64":
+        return VENDORS
+    try:
+        from .vendorfiles_amd64 import VENDORS as for_pc
+    except ImportError:
+        return {}
+    return for_pc
 
 
 def reachable() -> bool:

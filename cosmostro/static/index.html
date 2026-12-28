@@ -11,7 +11,10 @@
 <body>
 <header id="head">
   <img id="logo" src="/logo.jpg" width="220" height="220" alt="cosmostro">
-  <h1 id="unit">cosmostro</h1>
+  <div id="title">
+    <h1 id="unit">cosmostro</h1>
+    <dl id="endpoints" hidden></dl>
+  </div>
   <div id="info-box" class="headbox" hidden>
     <div id="devices-part">
       <h2>Devices</h2>
@@ -64,6 +67,7 @@
     <button type="button" role="tab" data-tab="status">Status</button>
     <button type="button" role="tab" data-tab="devices">Devices</button>
     <button type="button" role="tab" data-tab="guide">Guide</button>
+    <button type="button" role="tab" data-tab="focus">Focus</button>
     <button type="button" role="tab" data-tab="wifi">Wi-Fi</button>
     <button type="button" role="tab" data-tab="wired">Wired</button>
     <button type="button" role="tab" data-tab="hotspot">Hotspot</button>
@@ -74,7 +78,7 @@
     <div class="panel">
       <h2>Time</h2>
       <div id="time-state" role="status"></div>
-      <button type="button" id="set-clock" class="wide-button">Set Pi time from this phone</button>
+      <button type="button" id="set-clock" class="wide-button">Set the time from this phone</button>
     </div>
     <div class="panel">
       <h2>Location</h2>
@@ -128,7 +132,7 @@
     <div class="panel">
       <h2>Connections</h2>
       <ul id="connections"></ul>
-      <p class="hint">Who has connected in the last 7 days, or since the Pi started. “Blocked” was refused by the allow list on the System tab.</p>
+      <p class="hint">Who has connected in the last 7 days, or since the unit started. “Blocked” was refused by the allow list on the System tab.</p>
     </div>
     <div class="panel" id="usb" hidden>
       <h2>USB ports</h2>
@@ -139,17 +143,17 @@
       <p class="hint">USB 3 sockets are the blue ones. Reset is like unplugging and plugging in again, though power stays on: use it when a camera or cable stops answering.</p>
       <p class="hint">The budget is for 5 V taken from the Pi. “Declared” is the most a device says it will take, not what it is drawing: the Pi cannot measure that. If you have a USB meter, press Set and enter its reading. Devices behind a powered hub are not counted, and 12 V supplies are not seen.</p>
     </div>
-    <div class="panel" id="remote" hidden>
+    <div class="panel" id="remote">
       <h2>Remote access</h2>
       <p id="remote-state" role="status"></p>
       <p><a id="remote-link" class="action" target="_blank" rel="noopener" hidden>Sign in to Tailscale</a></p>
       <dl id="remote-facts" class="facts"></dl>
       <div class="profile-buttons">
-        <button type="button" data-remote="connect">Connect</button>
-        <button type="button" data-remote="disconnect">Disconnect</button>
-        <button type="button" data-remote="sign_out" class="danger">Sign out</button>
+        <button type="button" data-remote="connect" disabled>Connect</button>
+        <button type="button" data-remote="disconnect" disabled>Disconnect</button>
+        <button type="button" data-remote="sign_out" class="danger" disabled>Sign out</button>
       </div>
-      <p class="hint">Reaches the Pi from anywhere with Tailscale, and needs internet at the Pi. A phone runs only one VPN at a time: turn any other off to use Tailscale there. Windows Alpaca programs will not find the Pi by themselves over Tailscale; enter its address.</p>
+      <p class="hint">Reaches this unit from anywhere with Tailscale, and needs internet at the unit. A phone runs only one VPN at a time: turn any other off to use Tailscale there. Windows Alpaca programs will not find it by themselves over Tailscale; enter its address.</p>
     </div>
   </section>
 
@@ -170,9 +174,15 @@
     </div>
     <ul id="indi-log"></ul>
     </div>
+    <div class="panel" id="alpaca" hidden>
+      <h2>Alpaca devices</h2>
+      <p id="alpaca-address"></p>
+      <dl id="alpaca-devices" class="facts"></dl>
+      <p class="hint">What SharpCap, NINA and other Alpaca programs ask for: the address, the port and the device number. Each kind of device is numbered from 0, and a device keeps its number.</p>
+    </div>
     <div class="panel">
       <h2>Camera software</h2>
-      <p>QHY and ZWO cameras need their maker's own software, which is downloaded to the Pi on first use. It is theirs, under their terms.</p>
+      <p>QHY and ZWO cameras need their maker's own software, which is downloaded on first use. It is theirs, under their terms.</p>
       <div id="vendors"></div>
       <p id="vendor-note" class="hint" role="status"></p>
     </div>
@@ -300,6 +310,30 @@
         <button>Save and restart PHD2</button>
       </form>
     </div>
+    </div>
+  </section>
+
+  <section id="focus-tab" role="tabpanel">
+    <div class="panel">
+      <h2>Focus <span class="badge">Experimental</span></h2>
+      <label>Camera <select id="focus-camera"></select></label>
+      <label>Focuser <select id="focus-focuser"></select></label>
+      <label>Exposure (seconds) <input id="focus-seconds" type="number" min="0.01" max="60" step="0.5" value="3"></label>
+      <button type="button" id="focus-auto" class="wide-button">Autofocus</button>
+      <button type="button" id="focus-frame">Take one frame</button>
+      <button type="button" id="focus-stop" class="danger">Stop</button>
+      <p id="focus-message" role="status"></p>
+      <p id="focus-size"></p>
+      <canvas id="focus-plot" width="360" height="240" aria-label="Star size at each focuser position" hidden></canvas>
+      <img id="focus-image" alt="The last focusing frame" hidden>
+      <p class="hint">Point at stars, roughly focused, with tracking on. A few seconds of exposure averages out the seeing. Autofocus finds its own step size, moves the focuser both ways, and returns it to where it was if it fails. Connect the camera and focuser on the Devices tab first.</p>
+    </div>
+    <div class="panel">
+      <h2>Move by hand</h2>
+      <p>Position <span id="focus-position">–</span></p>
+      <label>Step <input id="focus-step" type="number" min="1" value="100"></label>
+      <button type="button" data-focus="-1">In</button>
+      <button type="button" data-focus="1">Out</button>
     </div>
   </section>
 
@@ -433,12 +467,12 @@
         <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
         <button>Turn SSH on</button>
       </form>
-      <p class="hint">A command line for experts. Log in as <strong>cosmostro</strong> with your admin password; it has full control of the Pi.</p>
+      <p class="hint">A command line for experts. Log in as <strong>cosmostro</strong> with your admin password; it has full control of the unit.</p>
     </div>
     <div class="panel">
       <h2>Restore defaults</h2>
       <form id="restore">
-        <p>Wipes <strong>all configuration</strong>, as if the Pi were new, then restarts it. The hotspot comes back as <strong>cosmostro</strong> / <strong>cosmostro</strong>, the login as <strong>admin</strong> / <strong>admin</strong>.</p>
+        <p>Wipes <strong>all configuration</strong>, as if the unit were new, then restarts it. The hotspot comes back as <strong>cosmostro</strong> / <strong>cosmostro</strong>, the login as <strong>admin</strong> / <strong>admin</strong>.</p>
         <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
         <button class="danger">Restore defaults</button>
       </form>
@@ -449,5 +483,6 @@
 <script src="/devices.js"></script>
 <script src="/guide.js"></script>
 <script src="/site.js"></script>
+<script src="/focus.js"></script>
 </body>
 </html>

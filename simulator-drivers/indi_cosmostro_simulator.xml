@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<driversList>
+  <devGroup group="CCDs">
+    <device label="Cosmostro CCD Simulator">
+      <driver name="Cosmostro CCD Simulator">indi_cosmostro_ccd</driver>
+      <version>1.0</version>
+    </device>
+  </devGroup>
+  <devGroup group="Focusers">
+    <device label="Cosmostro Focuser Simulator">
+      <driver name="Cosmostro Focuser Simulator">indi_cosmostro_focus</driver>
+      <version>1.0</version>
+    </device>
+  </devGroup>
+</driversList>

@@ -4,9 +4,19 @@
 
 **Primary author: Jon Belanger** ([@jonbelanger](https://github.com/jonbelanger))
 
-A headless Raspberry Pi appliance for telescopes. It serves your equipment over INDI and ASCOM
-Alpaca to software on your laptop, guides with PHD2, and is set up from a phone's browser. Free,
-forever.
+A headless appliance for telescopes, on a Raspberry Pi or a 64-bit Intel or AMD mini PC. It serves
+your equipment over INDI and ASCOM Alpaca to software on your laptop, guides with PHD2, and is set up
+from a phone's browser. Free, forever.
+
+## Supported platforms
+
+| Computer | Operating system | Package |
+|---|---|---|
+| Raspberry Pi (64-bit) | Raspberry Pi OS Lite, Trixie | `cosmostro-stack-N.tar.gz` |
+| Intel or AMD mini PC (64-bit) | Debian Trixie | `cosmostro-stack-N-amd64.tar.gz` |
+
+The installer picks the right one. What each has been tried on is under
+[Hardware and support](#hardware-and-support).
 
 ## Patches to INDI, KStars and PHD2
 
@@ -32,6 +42,8 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 
 **Network**
 - Hotspot out of the box, or joins your Wi-Fi; falls back to the hotspot in the field
+- The Alpaca and INDI addresses and ports, local and Tailscale, at the top of every page, sign-in
+  included, ready to copy into a client
 - Sign-in before hotspot devices get internet; optional remote access through Tailscale
 - An allow list for INDI, Alpaca, the relay, PHD2 and SSH, enforced by the firewall
 - A list of the addresses that have connected, and those refused
@@ -44,7 +56,10 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
   warned when two programs seem to be taking exposures on one camera. INDI itself has no notion of
   who owns a device, so INDI programs are warned about, not blocked
 - Reset a stuck USB device from the page, without touching the cable
-- USB power budget (Pi 5): see whether your devices ask for more than the Pi gives, and which ones
+- USB power budget (Raspberry Pi 4 and 5): see whether your devices ask for more than the Pi gives,
+  and which ones
+- [Focusing](docs/focuser.md) (experimental): autofocus from the size of the stars
+- [Camera and focuser simulators](simulator-drivers/README.md), to try focusing and guiding indoors
 
 **In the field**
 - Time and location from your phone to the Pi and the mount, and shown back from the mount
@@ -56,10 +71,10 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 QHY's and ZWO's libraries are **not** included: the page downloads them from the INDI project when
 you ask.
 
-## USB power, and what the Pi cannot do
+## USB power on a Raspberry Pi, and what it cannot do
 
 On a Pi 5 all four USB ports share one limit: 1.6 A with a supply detected as 5 V 5 A, otherwise
-600 mA. The page adds up what your devices ask for, warns when that is over the limit, and names
+600 mA; on a Pi 4 it is 1.2 A. The page adds up what your devices ask for, warns when that is over the limit, and names
 the biggest ones. **System → USB current limit** forces 1.6 A (`usb_max_current_enable=1`); use it
 only with a supply that can give 5 A, and restart the Pi afterwards.
 
@@ -73,19 +88,31 @@ Two things the Pi's hardware does not allow:
   off. **Reset** reconnects a device but leaves it powered. To switch one device off, or to take it
   off the Pi's budget, use a powered hub (for switching, one that supports power control per port).
 
-12 V equipment is not seen or counted.
+A Pi 4 cannot tell its USB 2 ports apart: they show as one, and Reset switches them
+off and on together.
+
+12 V equipment is not seen or counted. On a mini PC the USB devices are listed and can be reset, but
+there is no budget limit, current limit switch or input voltage.
 
 ## Hardware and support
 
-Built on a **Raspberry Pi 5**. It should work on a Raspberry Pi 4. No claims are made for earlier
-boards. Updates are made as feasible and on request: open an issue. There is no warranty.
+Supported: **Raspberry Pi** (64-bit) and **64-bit Intel and AMD mini PCs** on Debian Trixie. What a
+computer cannot do is greyed out on the page.
+
+- Built on a Raspberry Pi 5.
+- A Pi 4 has run the web app, the drivers and simulated guiding, with a real QHY5-M attached, in a
+  container. The installer has not been tried on one. No claims are made for earlier boards.
+- On a mini PC the installer has been run in a virtual machine, and the app in containers. It has
+  not been tried on a physical mini PC.
+
+Updates are made as feasible and on request: open an issue. There is no warranty.
 
 This is early software. Guiding and calibration with a real mount and sky are not yet proven.
 
 ## Install
 
-Flash Raspberry Pi OS Lite (64-bit), then run one command on the Pi. The steps are in
-**[INSTALL.md](INSTALL.md)**. There is no ready-made card image.
+On a Pi, flash Raspberry Pi OS Lite (64-bit); on a mini PC, install Debian Trixie. Then run one
+command. The steps are in **[INSTALL.md](INSTALL.md)**. There is no ready-made card image.
 
 ## Try it on a computer
 
@@ -110,7 +137,10 @@ ASCOM Alpaca (port 11111, discovery over IPv4 and IPv6). It is an INDI driver,
   only. The values themselves have not been measured from flat frames.
 - Not offered: dome, cover/calibrator, switches, weather and safety monitor.
 
-Alpaca, INDI and PHD2 have no passwords. The Pi's firewall lets only the addresses on the allow
+SharpCap has been used with it over Tailscale. On Windows, give ASCOM the IP address: it does not
+accept a Tailscale name.
+
+Alpaca, INDI and PHD2 have no passwords. The appliance's firewall lets only the addresses on the allow
 list (System tab) reach them, the relay and SSH: by default, private and Tailscale addresses. The
 web page over https is open to any address once the default passwords are changed. See
 [SECURITY.md](SECURITY.md).

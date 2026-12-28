@@ -114,7 +114,7 @@ class Indi:
         self.send('<getProperties version="1.7"/>')
         for device in list(self.blob_devices):
             self._enable(device)
-        local = self.sock.family == socket.AF_UNIX
+        local = self.sock.family == getattr(socket, "AF_UNIX", None)  # absent on Windows
         try:
             while not self._stop:
                 if local:

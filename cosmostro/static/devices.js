@@ -63,6 +63,17 @@ async function drawDevices() {
   const messages = data.messages.filter((m) => device === DRIVERS || m.startsWith(device + ":"));
   $("#indi-log").replaceChildren(...messages.slice(-5).map((text) => element("li", text)));
   if (device !== DRIVERS) await drawPanel(device);
+  await drawAlpaca();
+}
+
+async function drawAlpaca() {
+  const { port, devices } = await api("alpaca");
+  $("#alpaca").hidden = !port;
+  if (!port) return;
+  // The address this page was reached by is one the Alpaca server answers to as well.
+  $("#alpaca-address").textContent = `Address ${location.hostname}, port ${port}`;
+  $("#alpaca-devices").replaceChildren(...devices.flatMap((d) =>
+    [element("dt", `${d.type} ${d.number}`), element("dd", d.name)]));
 }
 
 function drawDrivers(saved) {

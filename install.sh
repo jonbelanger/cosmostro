@@ -1,5 +1,6 @@
 #!/bin/sh
-# Install onto Raspberry Pi OS Lite (Trixie, 64-bit). Run as root, from this folder. See INSTALL.md.
+# Install onto Raspberry Pi OS Lite or Debian (Trixie, 64-bit Arm or x86). Run as root, from this
+# folder. See INSTALL.md.
 # Usage: ./install.sh [wifi-country-code]
 # STACK_FILE=/path/to/cosmostro-stack-N.tar.gz uses a bundle you already have instead of downloading.
 set -eu
@@ -11,12 +12,19 @@ fresh=1; [ -e /var/lib/cosmostro/state.json ] && fresh=
 src="$(cd "$(dirname "$0")" && pwd)"
 . "$src/versions.env"
 
-[ "$(uname -m)" = aarch64 ] || { echo "Needs a 64-bit Raspberry Pi OS" >&2; exit 1; }
+pi=; if grep -qs "Raspberry Pi" /proc/device-tree/model; then pi=1; fi
+case "$(uname -m)" in
+    aarch64) arch=; sum="$STACK_SHA256" ;;
+    x86_64) arch=-amd64; sum="${STACK_SHA256_AMD64:-}" ;;
+    *) echo "Needs a 64-bit Arm or x86 system" >&2; exit 1 ;;
+esac
 . /etc/os-release
-[ "$VERSION_CODENAME" = trixie ] || { echo "Needs Raspberry Pi OS Trixie, not $VERSION_CODENAME" >&2; exit 1; }
+[ "$VERSION_CODENAME" = trixie ] || { echo "Needs Trixie, not $VERSION_CODENAME" >&2; exit 1; }
+[ -n "$sum" ] || { echo "No bundle for this processor yet: build it with ARCH=amd64 ./build-stack.sh" >&2; exit 1; }
+command -v curl >/dev/null || { apt-get update; apt-get install -y curl ca-certificates; }
 
 # INDI, the camera drivers and PHD2: the OS ones are too old. Fetched and checked before anything changes.
-name="cosmostro-stack-$STACK_VERSION.tar.gz"
+name="cosmostro-stack-$STACK_VERSION$arch.tar.gz"
 if [ -n "${STACK_FILE:-}" ]; then
     stack="$STACK_FILE"
 else
@@ -24,7 +32,7 @@ else
     curl -fL --retry 3 -o "$stack" \
         "https://github.com/jonbelanger/cosmostro/releases/download/stack-$STACK_VERSION/$name"
 fi
-echo "$STACK_SHA256  $stack" | sha256sum -c --quiet - \
+echo "$sum  $stack" | sha256sum -c --quiet - \
     || { echo "$stack is not the bundle this version expects. Nothing was installed." >&2; exit 1; }
 
 # Tailscale's own package source, for remote access.
@@ -34,8 +42,14 @@ curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.tailscale
     -o /etc/apt/sources.list.d/tailscale.list
 apt-get update
 apt-get install -y network-manager dnsmasq-base radvd nftables iw avahi-daemon libcfitsio-bin \
-    openssl tailscale python3 python3-gpiozero python3-lgpio raspi-config \
+    openssl tailscale python3 \
     xvfb xauth gcc libc6-dev libcfitsio10t64
+if [ -n "$pi" ]; then
+    apt-get install -y python3-gpiozero python3-lgpio raspi-config
+else  # what Raspberry Pi OS has already and a plain Debian may not
+    apt-get install -y wpasupplicant wireless-regdb rfkill locales sudo openssh-server iproute2 \
+        systemd-timesyncd
+fi
 # The bundle, and the OS libraries it was built against.
 tar -xzf "$stack" -C / usr/share/doc/cosmostro-stack/packages.txt
 apt-get install -y $(cat /usr/share/doc/cosmostro-stack/packages.txt)
@@ -55,11 +69,16 @@ install -m 644 "$src"/cosmostro.service "$src"/cosmostro-guider.service \
 # Cosmostro Alpaca Server, an INDI driver. Its pixel loop is compiled here, for this processor.
 install -d /opt/cosmostro/cosmostro/alpaca
 install -m 644 "$src"/cosmostro/alpaca/*.py "$src"/cosmostro/alpaca/_pixels.c /opt/cosmostro/cosmostro/alpaca/
-gcc -O3 -mcpu=cortex-a72 -shared -fPIC -o /opt/cosmostro/cosmostro/alpaca/_pixels.so \
+cpu=; if [ -n "$pi" ]; then cpu=-mcpu=cortex-a72; fi
+gcc -O3 $cpu -shared -fPIC -o /opt/cosmostro/cosmostro/alpaca/_pixels.so \
     /opt/cosmostro/cosmostro/alpaca/_pixels.c
 install -m 755 "$src"/alpaca-driver/indi_cosmostro_alpaca /usr/bin/
 install -m 644 "$src"/alpaca-driver/indi_cosmostro_alpaca.xml /usr/share/indi/
 
+
+# Camera and focuser simulators: in the list of drivers, to try focusing with no telescope.
+install -m 755 "$src"/simulator-drivers/indi_cosmostro_ccd "$src"/simulator-drivers/indi_cosmostro_focus /usr/bin/
+install -m 644 "$src"/simulator-drivers/indi_cosmostro_simulator.xml /usr/share/indi/
 
 # The compression relay: in the list of drivers, but not running until it is added.
 install -m 755 "$src"/cosmostro/indiproxy.py /usr/bin/indi_zrelay
@@ -74,11 +93,25 @@ printf 'net.ipv4.conf.all.arp_ignore=1\nnet.ipv4.conf.all.arp_announce=2\n' \
     > /etc/sysctl.d/90-cosmostro-arp.conf
 
 if [ -n "$country" ] || [ -n "$fresh" ]; then
-    raspi-config nonint do_wifi_country "${country:-US}"
+    if [ -n "$pi" ]; then
+        raspi-config nonint do_wifi_country "${country:-US}"
+    else
+        echo "options cfg80211 ieee80211_regdom=${country:-US}" > /etc/modprobe.d/cosmostro-regdom.conf
+    fi
 fi
 if [ -n "$fresh" ]; then
-    raspi-config nonint do_hostname cosmostro
+    if [ -n "$pi" ]; then
+        raspi-config nonint do_hostname cosmostro
+    else
+        sed -i '/^127\.0\.1\.1/d' /etc/hosts
+        printf '127.0.1.1\tcosmostro\n' >> /etc/hosts
+    fi
     hostnamectl set-hostname cosmostro
+fi
+# Debian's installer sets the network up in a file that NetworkManager leaves alone.
+if [ -z "$pi" ] && [ -n "$fresh" ] && [ -f /etc/network/interfaces ]; then
+    cp -n /etc/network/interfaces /etc/network/interfaces.before-cosmostro
+    printf 'auto lo\niface lo inet loopback\n' > /etc/network/interfaces
 fi
 
 # Only cosmostro decides which Wi-Fi to join. Existing profiles are kept, not auto-joined.
@@ -100,8 +133,13 @@ sync  # a power cut right after installing must not leave empty files
 
 if [ -n "$fresh" ]; then
     echo "Installed. Now run: sudo reboot"
-    echo "Wi-Fi then becomes the hotspot 'cosmostro' (password 'cosmostro'), and SSH is switched off."
-    echo "Join the hotspot and open https://192.168.4.1/ (admin/admin)."
+    if ls -d /sys/class/net/*/wireless >/dev/null 2>&1; then
+        echo "Wi-Fi then becomes the hotspot 'cosmostro' (password 'cosmostro'), and SSH is switched off."
+        echo "Join the hotspot and open https://192.168.4.1/ (admin/admin)."
+    else
+        echo "SSH is then switched off. There is no Wi-Fi adapter, so there is no hotspot:"
+        echo "open https://cosmostro.local/ from the same network (admin/admin)."
+    fi
 else
     echo "Updated. Now run: sudo reboot"
 fi

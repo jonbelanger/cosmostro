@@ -18,12 +18,25 @@ def read_throttled():
         return None
 
 
-def read_temperature():
-    try:
-        with open("/sys/class/thermal/thermal_zone0/temp") as f:
-            return int(f.read()) / 1000
-    except (OSError, ValueError):
-        return None
+def board(sys="/sys") -> str:
+    """"pi5", "pi4", "pi" for an older one, or "other"."""
+    model = _line(f"{sys}/firmware/devicetree/base/model")
+    for name, found in (("Raspberry Pi 5", "pi5"), ("Raspberry Pi 4", "pi4"), ("Raspberry Pi", "pi")):
+        if name in model:
+            return found
+    return "other"
+
+
+def read_temperature(sys="/sys"):
+    # A PC's processor sensor where there is one; its first thermal zone may be something else.
+    sensors = [f"{path}/temp1_input" for path in sorted(glob.glob(f"{sys}/class/hwmon/hwmon*"))
+               if _line(f"{path}/name") in ("coretemp", "k10temp")]
+    for path in sensors + [f"{sys}/class/thermal/thermal_zone0/temp"]:
+        try:
+            return int(_line(path)) / 1000
+        except ValueError:
+            pass
+    return None
 
 
 def read_free():
@@ -40,13 +53,24 @@ def _line(path: str) -> str:
 
 def read_links(sys="/sys") -> dict:
     """Which network interfaces have a link: a cable plugged in, or Wi-Fi up."""
-    return {name: _line(f"{sys}/class/net/{name}/carrier") == "1"
-            for name in ("wlan0", "eth0") if os.path.isdir(f"{sys}/class/net/{name}")}
+    found = {}  # "wlan0" stands for any Wi-Fi adapter and "eth0" for any wired port, whatever its name
+    for path in sorted(glob.glob(f"{sys}/class/net/*")):
+        if os.path.exists(f"{path}/wireless") or os.path.exists(f"{path}/phy80211"):
+            kind = "wlan0"
+        elif os.path.exists(f"{path}/device") and _line(f"{path}/type") == "1":
+            kind = "eth0"
+        else:
+            continue  # loopback, bridges, tunnels
+        found[kind] = found.get(kind, False) or _line(f"{path}/carrier") == "1"
+    return dict(sorted(found.items(), reverse=True))
 
 
-def read_usb_supply() -> dict:
-    """What the Pi 5 gives all its USB sockets together, and the voltage coming into the Pi.
+def read_usb_supply(model: str = "") -> dict:
+    """What the Pi gives all its USB sockets together, and the voltage coming into it.
     None where it cannot be told. No Pi measures the current or voltage of a single socket."""
+    model = model or board()
+    if model != "pi5":  # a Pi 4 shares 1.2 A between its ports; other computers do not say
+        return {"limit_ma": 1200 if model == "pi4" else None, "volts": None}
     def ask(*args):
         try:
             return subprocess.run(["vcgencmd", *args], capture_output=True, text=True, timeout=5).stdout.strip()
@@ -61,10 +85,20 @@ def read_usb_supply() -> dict:
     return {"limit_ma": {"0": 600, "1": 1600}.get(high), "volts": volts}
 
 
+# A Pi 4's USB 2 sockets hang off this hub on its own board, which calls itself self-powered.
+BUILT_IN_HUB = ("2109", "3431")
+
+
 def usb_power(devices: str, sides: list) -> list:
     """What draws on the Pi through one socket: {id, name, ma}, ma being the most the device
     says it will take. What hangs off a hub with a supply of its own does not count."""
+    def built_in(device):  # part of the computer: straight on one of its own buses
+        return "." not in device and (_line(f"{devices}/{device}/idVendor"),
+                                      _line(f"{devices}/{device}/idProduct")) == BUILT_IN_HUB
+
     def self_powered_hub(device):
+        if built_in(device):
+            return False  # what is behind it is fed by the computer
         try:
             return (_line(f"{devices}/{device}/bDeviceClass") == "09"
                     and int(_line(f"{devices}/{device}/bmAttributes"), 16) & 0x40 != 0)
@@ -76,7 +110,7 @@ def usb_power(devices: str, sides: list) -> list:
         hubs.append([])
         for device in side:
             parts = device.split(".")
-            if any(self_powered_hub(".".join(parts[:n])) for n in range(1, len(parts))):
+            if built_in(device) or any(self_powered_hub(".".join(parts[:n])) for n in range(1, len(parts))):
                 continue
             path = f"{devices}/{device}"
             ident = "%s:%s" % (_line(f"{path}/idVendor"), _line(f"{path}/idProduct"))
@@ -90,9 +124,9 @@ def usb_power(devices: str, sides: list) -> list:
 
 def read_usb(sys="/sys") -> list:
     """The four sockets of a Pi 5, and what is in each. A blue one is a port of two buses at
-    once, its USB 2 and its USB 3, which the kernel pairs as "peer". Other boards: none."""
-    if "Raspberry Pi 5" not in _line(f"{sys}/firmware/devicetree/base/model"):
-        return []
+    once, its USB 2 and its USB 3, which the kernel pairs as "peer". On other computers, whose
+    sockets cannot be told apart from ports inside the case, each port with something in it."""
+    pi5 = board(sys) == "pi5"
     devices = f"{sys}/bus/usb/devices"
 
     def below(port):  # "3-1": that device and whatever hangs off it
@@ -108,14 +142,16 @@ def read_usb(sys="/sys") -> list:
         return any(_line(f"{path}/bInterfaceClass") == "08"
                    for d in below(port) for path in glob.glob(f"{devices}/{d}/{d}:*"))
 
-    sockets, counted = [], {}
+    sockets, counted, paired = [], {}, set()
     for root in sorted(glob.glob(f"{devices}/usb*")):
         bus = os.path.basename(root)[3:]
-        if _line(f"{root}/speed") != "480":
+        if pi5 and _line(f"{root}/speed") != "480":
             continue  # the USB 3 side is reached through its peer
         for port in sorted(glob.glob(f"{devices}/{bus}-0:1.0/usb{bus}-port*")):
             number = port.rsplit("port", 1)[1]
             ids = [f"{bus}-{number}"]
+            if os.path.realpath(port) in paired:
+                continue
             found = plugged(ids[0])
             ports = [port]
             kind = "USB 2"
@@ -126,6 +162,11 @@ def read_usb(sys="/sys") -> list:
                 ids.insert(0, f"{other_bus}-{other_number}")
                 found = plugged(ids[0]) + found
                 ports.append(os.path.realpath(f"{port}/peer"))
+                paired.add(ports[-1])
+            if not pi5:
+                if not any(below(i) for i in ids):
+                    continue
+                kind = "USB"
             tripped = [_line(f"{p}/over_current_count") for p in ports]
             counted[kind] = counted.get(kind, 0) + 1
             sockets.append({"kind": kind, "port": "%s (%d)" % (kind, counted[kind]), "devices": found,

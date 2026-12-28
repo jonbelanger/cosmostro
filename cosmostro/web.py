@@ -30,6 +30,7 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
          "/devices.js": ("devices.js", "text/javascript; charset=utf-8"),
+         "/focus.js": ("focus.js", "text/javascript; charset=utf-8"),
          "/site.js": ("site.js", "text/javascript; charset=utf-8"),
          "/guide.js": ("guide.js", "text/javascript; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -100,6 +101,7 @@ class App:
         self.remote = None  # Tailscale
         self.vendors = None  # camera makers' software
         self.site = None
+        self.focus = None
         self.health = Health()
         self.reset_usb = reset_usb
         self.failures = []  # (when, from where, was it local)
@@ -166,7 +168,18 @@ class App:
             used, limit = budget["used_ma"], budget["limit_ma"]
             health.append({"id": "usb", "level": "bad" if used > limit else "wait" if used > 0.8 * limit else "ok",
                            "text": "USB %d/%d mA" % (used, limit)})
+        unavailable = []  # shown greyed out, so people see what another computer offers
+        if not any(item["id"] == "power" for item in health):
+            health.insert(0, {"id": "power", "level": "unavailable", "text": "Power"})
+        if budget and not budget.get("limit_ma"):
+            unavailable.append("usb_limit")
+            health.append({"id": "usb", "level": "unavailable", "text": "USB budget"})
+        if budget and budget.get("volts") is None:
+            unavailable.append("usb_volts")
+        if self.controller.mode == "wired":
+            unavailable.append("wifi")
         found = {"name": self.unit_name(), "health": health, "usb": sockets, "usb_budget": budget,
+                 "unavailable": unavailable,
                  "devices": [], "warnings": warnings}
         if self.devices:
             found["devices"] = self.devices.lights()
@@ -187,8 +200,6 @@ class App:
             sockets.append({**{k: socket_[k] for k in ("kind", "port", "devices")}, "power": power})
             if socket_.get("overcurrent"):
                 tripped.append(socket_["port"])
-        if not sockets:
-            return sockets, None, []
         budget = {**self.health.supply(), "used_ma": sum(d["ma"] for s in sockets for d in s["power"])}
         warnings = []
         if budget.get("limit_ma") and budget["used_ma"] > budget["limit_ma"]:
@@ -209,7 +220,7 @@ class App:
         if not socket_ or not socket_["ids"]:
             raise BadRequest("Nothing is plugged into that port")
         if socket_["drive"]:
-            raise BadRequest("That port holds a drive, which must not be pulled from under the Pi")
+            raise BadRequest("That port holds a drive, which must not be pulled from under the system")
         if self.guiding_camera():  # a camera or the mount's cable: either would end it
             raise BadRequest("PHD2 is working. Press Stop on the Guide page first.")
         try:
@@ -240,9 +251,32 @@ class App:
                 "link": c.link if c.mode == "client" else None,
                 "must_change_passwords": self.state.must_change_passwords}
 
+    def endpoints(self, stranger: bool = False) -> dict:
+        """What to give a client program to reach Alpaca and INDI. Addresses only: ASCOM on
+        Windows does not take a Tailscale name."""
+        if stranger:  # from the internet and not signed in: as for the overview
+            return {"alpaca": None, "indi": None, "addresses": []}
+        entries = self.state["allow"]
+        allowed = [ipaddress.ip_network(n) for n in (access.DEFAULT if entries is None else entries)]
+        found = [("Local", a.split("/")[0]) for name, group in self.backend.addresses().items()
+                 if not name.startswith("tailscale") for a in group]
+        tailscale = self.remote.status() if self.remote else {}
+        if tailscale.get("state") == "Running":
+            found += [("Tailscale", a) for a in tailscale.get("addresses", [])]
+        found.sort(key=lambda f: (f[0] != "Local", ":" in f[1]))  # IPv4 first in each
+        return {"alpaca": self.devices.alpaca()["port"] if self.devices else None,
+                "indi": self.devices.server[1] if self.devices else 7624,
+                "addresses": [{"network": network, "address": address,
+                               "allowed": any(ipaddress.ip_address(address) in n for n in allowed)}
+                              for network, address in found]}
+
     def get(self, path: str) -> dict:
         if path == "/api/ssh":
             return {"enabled": self.backend.ssh_enabled()}
+        if path == "/api/focus":
+            return self.focus.status()
+        if path == "/api/focus/frame":
+            return {"image": self.focus.preview}
         if path == "/api/access":
             entries = self.state["allow"]
             return {"entries": access.DEFAULT if entries is None else entries, "default": entries is None}
@@ -280,12 +314,29 @@ class App:
             return self.guider.summary(int(since) if since.isdigit() else 0)
         if path == "/api/indi":
             return self.devices.summary()
+        if path == "/api/alpaca":
+            return self.devices.alpaca()
         if path == "/api/indi/catalog":
             return {"drivers": self.devices.catalog}
         raise KeyError(path)
 
     def post(self, path: str, body: dict, token: str = "") -> dict:
         c, b = self.controller, self.backend
+        if path.startswith("/api/focus/"):
+            what = path[len("/api/focus/"):]
+            if what == "stop":
+                self.focus.stop()
+            elif what == "move":
+                self.focus.move_to(text(body, "focuser", 1, 100), int(number(body, "position", 0, 10 ** 7)))
+            elif what in ("frame", "auto"):
+                camera, seconds = text(body, "camera", 1, 100), number(body, "seconds", 0.01, 60)
+                if what == "frame":
+                    self.focus.take_frame(camera, seconds)
+                else:
+                    self.focus.auto(camera, text(body, "focuser", 1, 100), seconds)
+            else:
+                raise KeyError(path)
+            return {"ok": True}
         if path == "/api/usb/reset":
             self.reset_socket(text(body, "port", 1, 20))
             return {"ok": True}
@@ -430,6 +481,8 @@ class App:
         if what == "action":
             action = text(body, "action", 1, 30)
             if action in ("loop", "auto_star", "guide"):
+                if self.focus and self.focus.state != "idle":
+                    raise BadRequest("Focusing is running. Stop it on the Focus page first.")
                 self.camera_free_for_guiding()
             g.action(action)
         elif what == "select":
@@ -774,6 +827,9 @@ def make_handler(app: App):
                     return self.json(200, {"ok": True})
                 if path == "/api/overview" and body is None:
                     return self.json(200, app.overview(not self.local() and not app.logged_in(self.token())))
+                if path == "/api/endpoints" and body is None:  # shown on the sign-in page too
+                    stranger = not self.local() and not app.logged_in(self.token())
+                    return self.json(200, app.endpoints(stranger))
                 if not app.logged_in(self.token()):
                     return self.json(401, {"error": "Log in first"})
                 if app.state.must_change_passwords and path not in ALWAYS:

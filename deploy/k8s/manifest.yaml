@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cosmostro
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cosmostro-data
+  namespace: cosmostro
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cosmostro
+  namespace: cosmostro
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: cosmostro}
+  template:
+    metadata:
+      labels: {app: cosmostro}
+    spec:
+      # The image is x86-64 and was loaded into this node only.
+      nodeSelector: {kubernetes.io/hostname: k3s-ctl}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostname: cosmostro
+      containers:
+        - name: cosmostro
+          image: docker.io/library/cosmostro-base:1
+          imagePullPolicy: Never
+          command: [tini, --, sh, -c]
+          args:
+            - mkdir -p /opt/src && tar -xzf /code/code.tar.gz -C /opt/src && exec python3 -u /opt/src/deploy/k8s/run.py
+          ports:
+            - {name: https, containerPort: 443}
+          readinessProbe:
+            tcpSocket: {port: https}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1536Mi}
+          volumeMounts:
+            - {name: code, mountPath: /code, readOnly: true}
+            - {name: data, mountPath: /var/lib/cosmostro, subPath: state}
+            - {name: data, mountPath: /home/astro, subPath: astro}
+      volumes:
+        - name: code
+          configMap: {name: cosmostro-code}
+        - name: data
+          persistentVolumeClaim: {claimName: cosmostro-data}
+---
+# Only the web page. INDI has no password; reach it with `kubectl port-forward` (see README.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cosmostro
+  namespace: cosmostro
+spec:
+  type: NodePort
+  selector: {app: cosmostro}
+  ports:
+    - {name: https, port: 443, targetPort: https, nodePort: 30443}

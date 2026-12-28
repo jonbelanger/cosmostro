@@ -28,11 +28,13 @@ from cosmostro import indiproxy
 from cosmostro.devices import Devices, load_catalog, number
 from cosmostro.fakeindi import CATALOG, FakeIndi
 from cosmostro.fakephd2 import STARS, FakePhd2, fits_frame
+from cosmostro.tailscale import FakeTailscale
 from cosmostro.phd2 import Guider, equipment_settings, merge_settings, read_fits, stretched_png
 from cosmostro.phd2 import average, clipped_warning, write_dark_library
 from cosmostro.netbase import NetError
 from cosmostro import diagnostics
-from cosmostro.health import Health, read_usb, reset_usb
+from cosmostro.health import Health, board, read_usb, read_usb_supply, reset_usb
+from cosmostro.vendor import vendors_here
 from cosmostro.nm import usb_boost_in, write_usb_boost
 from cosmostro import access
 from cosmostro.indiproxy import client_allowed
@@ -370,7 +372,9 @@ class OverviewTests(Base):
     def test_name_and_health_show_before_signing_in(self):
         found = json.loads(self.call("GET", "/api/overview")[1])
         self.assertEqual("cosmostro", found["name"])
-        self.assertEqual(["bad", "ok", "ok"], [h["level"] for h in found["health"]])
+        self.assertEqual(["bad", "ok", "ok"],
+                         [h["level"] for h in found["health"] if h["level"] != "unavailable"])
+        self.assertIsNotNone(found["usb_budget"])  # shown with nothing plugged in, too
         self.assertNotIn("password", json.dumps(found))
 
     def test_the_mounts_own_time_and_place(self):
@@ -389,6 +393,23 @@ class OverviewTests(Base):
         self.assertEqual((41.25, -75.5), (mount["lat"], mount["lon"]))
         self.assertAlmostEqual(1798340400, mount["time"], delta=5)
 
+    def test_addresses_to_give_a_client_program(self):
+        self.assertEqual(200, self.call("GET", "/api/endpoints")[0].status)  # on the sign-in page
+        self.assertEqual([], self.app.endpoints(stranger=True)["addresses"])
+        self.change_passwords()
+        self.app.remote = FakeTailscale()
+        self.net.addresses = lambda: {"wlan0": ["2001:db8::5/64", "192.168.1.42/24"],
+                                      "tailscale0": ["100.64.0.1/32"]}
+        found = json.loads(self.call("GET", "/api/endpoints")[1])
+        self.assertEqual((None, 7624), (found["alpaca"], found["indi"]))
+        self.assertEqual([("Local", "192.168.1.42", True), ("Local", "2001:db8::5", False)],
+                         [(a["network"], a["address"], a["allowed"]) for a in found["addresses"]])
+        self.app.remote.state = "Running"
+        found = json.loads(self.call("GET", "/api/endpoints")[1])["addresses"]
+        self.assertEqual(["100.64.0.1", "fd7a:115c:a1e0::1"],
+                         [a["address"] for a in found if a["network"] == "Tailscale"])
+        self.assertNotIn("name", json.dumps(found))  # no host names: ASCOM does not take them
+
     def test_resetting_a_usb_port(self):
         sockets = [{"kind": "USB 3", "port": "USB 3 (1)", "devices": ["Camera"], "ids": ["2-1"], "drive": False},
                    {"kind": "USB 2", "port": "USB 2 (1)", "devices": ["Stick"], "ids": ["1-2"], "drive": True}]
@@ -403,6 +424,19 @@ class OverviewTests(Base):
         with mock.patch.object(self.app, "guiding_camera", lambda: "Camera"):
             self.assertEqual(400, self.call("POST", "/api/usb/reset", {"port": "USB 3 (1)"})[0].status)
         self.assertEqual(["2-1"], reset)
+
+    def test_the_focus_page_needs_a_login_and_checks_what_it_is_given(self):
+        self.app.focus = focus = mock.Mock(preview="")
+        focus.status.return_value = {"state": "idle"}
+        self.assertEqual(401, self.call("GET", "/api/focus")[0].status)
+        self.change_passwords()
+        self.assertEqual(200, self.call("GET", "/api/focus")[0].status)
+        good = {"camera": "Cam", "focuser": "Foc", "seconds": 3}
+        self.assertEqual(200, self.call("POST", "/api/focus/auto", good)[0].status)
+        focus.auto.assert_called_once_with("Cam", "Foc", 3)
+        for body in ({**good, "seconds": 600}, {**good, "camera": ""}):
+            self.assertEqual(400, self.call("POST", "/api/focus/auto", body)[0].status)
+        self.assertEqual(404, self.call("POST", "/api/focus/nonsense", {})[0].status)
 
     def test_the_allow_list(self):
         self.assertEqual(401, self.call("GET", "/api/connections")[0].status)
@@ -535,6 +569,25 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(["ok", "ok"], [h["level"] for h in
                                         Health(lambda: None, lambda: 40, lambda: 50 * 1024 ** 3, lambda: {}).report()][:2])
 
+    def test_the_board_and_what_it_gives_usb(self):
+        with tempfile.TemporaryDirectory() as sys:
+            self.assertEqual("other", board(sys))
+        self.assertEqual({"limit_ma": 1200, "volts": None}, read_usb_supply("pi4"))
+        self.assertEqual({"limit_ma": None, "volts": None}, read_usb_supply("other"))
+        for found in vendors_here("x86_64").values():  # a PC's libraries, never the Pi's
+            self.assertFalse([f for f in found["files"] if "aarch64" in f[1]])
+        self.assertIn("zwo", vendors_here("aarch64"))
+
+    def test_without_wifi_it_stays_wired(self):
+        backend = FakeBackend()
+        backend.wifi = False
+        with tempfile.TemporaryDirectory() as folder:
+            controller = Controller(backend, State(os.path.join(folder, "s.json")))
+            controller.boot()
+            controller.switch("hotspot")
+            controller.tick()
+        self.assertEqual(("wired", None), (controller.mode, backend.active))
+
     def test_network_links(self):
         report = Health(lambda: None, lambda: None, lambda: 50 * 1024 ** 3,
                         lambda: {"wlan0": True, "eth0": False}).report()
@@ -580,13 +633,20 @@ class HealthTests(unittest.TestCase):
             switch = "bus/usb/devices/2-0:1.0/usb2-port1/disable"
             put(switch)
             seen = []
-            with mock.patch("cosmostro.health.time.sleep",
-                            lambda wait: seen.append(open(os.path.join(sys, switch)).read())):
+            clock = mock.Mock(sleep=lambda wait: seen.append(open(os.path.join(sys, switch)).read()))
+            with mock.patch("cosmostro.health.time", clock):  # not the time other threads use
                 reset_usb(["2-1"], sys)
             with open(os.path.join(sys, switch)) as f:
                 self.assertEqual((["1"], "0"), (seen, f.read()))  # off while waiting, then on
+            # A Pi 4's own hub says it has its own supply: what is behind it still draws on the Pi.
             put("firmware/devicetree/base/model", "Raspberry Pi 4 Model B")
-            self.assertEqual([], read_usb(sys))
+            for key, value in (("idVendor", "2109"), ("idProduct", "3431"), ("bmAttributes", "e0")):
+                put(f"{usb}/1-1/{key}", value)
+            self.assertEqual([[896, 500], [500]], [[d["ma"] for d in s["power"]] for s in read_usb(sys)])
+            put("firmware/devicetree/base/model", "Some Mini PC")
+            # any computer: each port with something in it, a blue pair counted once
+            self.assertEqual([("USB", ["2-1", "1-1"]), ("USB", ["1-2"])],
+                             [(s["kind"], s["ids"]) for s in read_usb(sys)])
 
 
 class IndiProxyTests(unittest.TestCase):
@@ -1150,6 +1210,7 @@ class WipeTests(unittest.TestCase):
             return "cosmo-hotspot:802-11-wireless\nFromImager:802-11-wireless\nnetplan-eth0:802-3-ethernet\n" \
                 if args[:3] == ("nmcli", "-t", "-f") else ""
         backend = nm.NMBackend()
+        backend.raspi_config = lambda: True
         with mock.patch.object(nm, "run", fake), mock.patch.object(nm, "WIPE", [data, settings, folder + "/no"]):
             backend.factory_reset()
         self.assertEqual([False, False], [os.path.exists(data), os.path.exists(settings)])

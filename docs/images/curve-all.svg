@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" font-family="sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="60" y="24" font-size="15">Every effect on</text>
+<path d="M60 370.0H700" stroke="#ddd"/><text x="52" y="374.0" text-anchor="end">0</text>
+<path d="M60 301.7H700" stroke="#ddd"/><text x="52" y="305.7" text-anchor="end">5</text>
+<path d="M60 233.4H700" stroke="#ddd"/><text x="52" y="237.4" text-anchor="end">10</text>
+<path d="M60 165.1H700" stroke="#ddd"/><text x="52" y="169.1" text-anchor="end">15</text>
+<path d="M60 96.8H700" stroke="#ddd"/><text x="52" y="100.8" text-anchor="end">20</text>
+<text x="60.0" y="388" text-anchor="middle">19400</text>
+<text x="220.0" y="388" text-anchor="middle">21400</text>
+<text x="380.0" y="388" text-anchor="middle">23400</text>
+<text x="540.0" y="388" text-anchor="middle">25400</text>
+<text x="700.0" y="388" text-anchor="middle">27400</text>
+<path d="M60.0 66.7 L70.7 74.0 L81.3 81.2 L92.0 88.5 L102.7 95.8 L113.3 103.0 L124.0 110.3 L134.7 117.5 L145.3 124.8 L156.0 132.0 L166.7 139.3 L177.3 146.5 L188.0 153.7 L198.7 160.9 L209.3 168.1 L220.0 175.3 L230.7 182.5 L241.3 189.7 L252.0 196.8 L262.7 204.0 L273.3 211.1 L284.0 218.2 L294.7 225.3 L305.3 232.3 L316.0 239.3 L326.7 246.3 L337.3 253.2 L348.0 260.1 L358.7 267.0 L369.3 273.7 L380.0 280.4 L390.7 286.9 L401.3 293.3 L412.0 299.5 L422.7 305.5 L433.3 311.1 L444.0 316.4 L454.7 321.1 L465.3 325.1 L476.0 328.2 L486.7 330.2 L497.3 330.9 L508.0 330.2 L518.7 328.2 L529.3 325.1 L540.0 321.1 L550.7 316.3 L561.3 311.1 L572.0 305.4 L582.7 299.4 L593.3 293.2 L604.0 286.8 L614.7 280.3 L625.3 273.6 L636.0 266.9 L646.7 260.0 L657.3 253.1 L668.0 246.2 L678.7 239.2 L689.3 232.2 L700.0 225.2" fill="none" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="60.0" cy="64.4" r="4" fill="#d9480f"/>
+<circle cx="124.0" cy="105.9" r="4" fill="#d9480f"/>
+<circle cx="188.0" cy="169.5" r="4" fill="#d9480f"/>
+<circle cx="196.0" cy="168.3" r="4" fill="#d9480f"/>
+<circle cx="204.0" cy="170.0" r="4" fill="#d9480f"/>
+<circle cx="220.0" cy="182.5" r="4" fill="#d9480f"/>
+<circle cx="252.0" cy="199.9" r="4" fill="#d9480f"/>
+<circle cx="316.0" cy="233.8" r="4" fill="#d9480f"/>
+<circle cx="380.0" cy="272.4" r="4" fill="#d9480f"/>
+<circle cx="444.0" cy="314.6" r="4" fill="#d9480f"/>
+<circle cx="508.0" cy="330.6" r="4" fill="#d9480f"/>
+<circle cx="572.0" cy="309.8" r="4" fill="#d9480f"/>
+<circle cx="636.0" cy="253.8" r="4" fill="#d9480f"/>
+<circle cx="700.0" cy="201.5" r="4" fill="#d9480f"/>
+<path d="M497.3 40 V370" stroke="#2b8a3e" stroke-dasharray="5 4"/><text x="497.3" y="52" fill="#2b8a3e" text-anchor="middle">best 24866</text>
+<text x="380" y="410" text-anchor="middle">Focuser position (steps)</text><text transform="translate(16 205) rotate(-90)" text-anchor="middle">FWHM (pixels)</text></svg>

@@ -84,12 +84,17 @@ class Controller:
 
     def boot(self):
         with self._lock:
+            if not self.backend.has_wifi():  # wired only: nothing for this to decide
+                self.mode = "wired"
+                return
             if self.state["forced_hotspot"] or not self.join_known():
                 self.start_hotspot(self.error)
 
     def switch(self, action: str):
         """action: "hotspot", "client" or "toggle". Blocks while the radio changes."""
         with self._lock:
+            if self.mode == "wired":
+                return
             if action == "toggle":
                 action = "client" if self.mode == "hotspot" else "hotspot"
             if action == "hotspot":

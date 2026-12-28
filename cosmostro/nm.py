@@ -87,6 +87,18 @@ def write_usb_boost(path: str, on: bool):
     os.replace(path + ".new", path)
 
 
+HOSTS = "/etc/hosts"
+REGDOM = "/etc/modprobe.d/cosmostro-regdom.conf"
+
+
+def set_hosts_name(path: str, name: str):
+    """Debian looks its own name up in this file; sudo complains when it is not there."""
+    with open(path) as f:
+        lines = [line for line in f.read().splitlines() if not line.startswith("127.0.1.1")]
+    with open(path, "w") as f:
+        f.write("\n".join(lines + ["127.0.1.1\t" + name]) + "\n")
+
+
 class NMBackend:
     def __init__(self):
         self.signed_in = {}  # hardware address -> when access ends
@@ -97,6 +109,9 @@ class NMBackend:
     def _devices(self, kind: str) -> list:
         lines = run("nmcli", "-t", "-f", "DEVICE,TYPE", "device").splitlines()
         return [f[0] for f in map(split_terse, lines) if len(f) > 1 and f[1] == kind]
+
+    def has_wifi(self) -> bool:
+        return bool(self._devices("wifi"))
 
     def wifi_device(self) -> str:
         """Prefer an add-on USB adapter over the onboard radio."""
@@ -535,6 +550,9 @@ class NMBackend:
                 "locale": language, "locales": locales, "countries": countries(),
                 "country": country.group(1) if country and country.group(1) != "00" else ""}
 
+    def raspi_config(self) -> bool:
+        return shutil.which("raspi-config") is not None
+
     def set_setting(self, key: str, value: str):
         patterns = {"hostname": r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?",
                     "timezone": r"[A-Za-z][A-Za-z0-9_+/-]*",
@@ -542,16 +560,28 @@ class NMBackend:
                     "country": r"[A-Z]{2}"}
         if not re.fullmatch(patterns[key], value):
             raise NetError("That %s is not valid" % key)
+        raspi = self.raspi_config()
         if key == "hostname":
-            run("raspi-config", "nonint", "do_hostname", value)
+            if raspi:
+                run("raspi-config", "nonint", "do_hostname", value)
+            else:
+                set_hosts_name(HOSTS, value)
             run("hostnamectl", "set-hostname", value)
             run("systemctl", "restart", "avahi-daemon", check=False)
         elif key == "timezone":
             run("timedatectl", "set-timezone", value)
-        elif key == "locale":
+        elif key == "locale" and raspi:
             run("raspi-config", "nonint", "do_change_locale", value, timeout=300)
-        else:
+        elif key == "locale":
+            run("sed", "-i", r"s/^# *\(%s \)/\1/" % value.replace(".", r"\."), "/etc/locale.gen")
+            run("locale-gen", timeout=300)
+            run("update-locale", "LANG=" + value)
+        elif raspi:
             run("raspi-config", "nonint", "do_wifi_country", value)
+        else:
+            run("iw", "reg", "set", value)
+            with open(REGDOM, "w") as f:  # and again after a restart
+                f.write("options cfg80211 ieee80211_regdom=%s\n" % value)
 
     def clock_synced(self) -> bool:
         """Is the clock being kept right from the internet?"""

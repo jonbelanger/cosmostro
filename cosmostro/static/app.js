@@ -29,6 +29,19 @@ async function api(path, body, signal) {
   return data;
 }
 
+// What this computer cannot do is greyed out, not hidden. A phone has no hover, so a tap says why.
+const UNAVAILABLE = "Unavailable on this system";
+function unavailable(node, on) {
+  node.classList.toggle("unavailable", on);
+  node.title = on ? UNAVAILABLE : "";
+}
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".unavailable")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  say(UNAVAILABLE);
+}, true);
+
 // Every user action reports success or the reason it failed.
 async function act(work, done) {
   try { say(""); await work(); say(done); } catch (e) { say(e.message, true); }
@@ -56,8 +69,11 @@ const REMOTE = { Off: "Off", Stopped: "Disconnected", NeedsLogin: "Waiting for y
 
 async function refreshRemote() {
   const r = await api("remote");
-  $("#remote").hidden = !r.installed;
-  if (!r.installed) return;
+  unavailable($("#remote"), !r.installed);
+  if (!r.installed) {
+    for (const button of document.querySelectorAll("[data-remote]")) button.disabled = true;
+    return;
+  }
   $("#remote-state").textContent = r.error || REMOTE[r.state] || r.state;
   $("#remote-state").className = r.error ? "bad" : "";
   $("#remote-link").hidden = !r.url;
@@ -66,7 +82,7 @@ async function refreshRemote() {
     ["Name", r.name], ["Addresses", r.addresses.join("  ")],
     ...r.peers.map((p) => [p.name, p.direct ? "direct link" : "relayed (slower)"]),
     ...(r.expires ? [["Sign-in expires", new Date(r.expires).toLocaleDateString()
-      + ". Turn off key expiry for the Pi in Tailscale's admin page."]] : [])];
+      + ". Turn off key expiry for this unit in Tailscale's admin page."]] : [])];
   $("#remote-facts").replaceChildren(...rows.flatMap(([k, v]) => [element("dt", k), element("dd", v)]));
   for (const button of document.querySelectorAll("[data-remote]")) {
     const what = button.dataset.remote;
@@ -78,7 +94,7 @@ async function refreshRemote() {
 for (const button of document.querySelectorAll("[data-remote]")) {
   button.onclick = () => {
     const action = button.dataset.remote;
-    if (action === "sign_out" && !confirm("Sign the Pi out of Tailscale?")) return;
+    if (action === "sign_out" && !confirm("Sign this unit out of Tailscale?")) return;
     button.disabled = true;
     act(async () => {
       try { await api("remote", { action }); } finally { await refreshRemote(); }
@@ -91,6 +107,7 @@ setInterval(() => {
 
 // Camera makers' software. The buttons are grey when the Pi cannot reach the download.
 async function refreshVendors() {
+  api("vendor").then((v) => unavailable($("#vendors").parentElement, !v.vendors.length)).catch(() => {});
   const found = await api("vendor");
   const busy = found.vendors.some((v) => v.running);
   redraw($("#vendors"), JSON.stringify(found), () => found.vendors.map((v) => {
@@ -106,7 +123,7 @@ async function refreshVendors() {
   }));
   const failed = found.vendors.find((v) => v.error);
   $("#vendor-note").textContent = failed ? `${failed.label}: ${failed.error}`
-    : !found.online && !found.vendors.every((v) => v.installed) ? "No internet connection: connect the Pi to load these."
+    : !found.online && !found.vendors.every((v) => v.installed) ? "No internet connection: connect this unit to load these."
     : found.vendors.some((v) => v.done && v.done === v.total && !v.running)
       ? "Installed. Unplug the camera, plug it in again, then add its driver above." : "";
   $("#vendor-note").classList.toggle("bad", !!failed);
@@ -144,7 +161,8 @@ $("#ssh-on").onsubmit = (event) => {
 async function showBoost() {
   const { enabled, restart_needed } = await api("usb/boost");
   $("#boost-restart").hidden = !restart_needed;
-  $("#boost").hidden = enabled === null;
+  $("#boost").hidden = false;
+  unavailable($("#boost"), enabled === null);
   $("#boost-switch").checked = enabled;
   $("#boost-state").textContent = enabled ? "On: 1.6 A forced" : "Automatic";
 }
@@ -282,12 +300,49 @@ function drawNearby() {
 $("#nearby-back").onclick = () => { foundPage -= 1; drawNearby(); };
 $("#nearby-next").onclick = () => { foundPage += 1; drawNearby(); };
 
+// Under the name: what to give a client program, one line for each service. An address and its
+// port select separately (for two fields) or dragged across together.
+let endpoints = "";
+async function showEndpoints() {
+  const found = await api("endpoints");
+  if (JSON.stringify(found) === endpoints) return;  // redrawing would drop a selection
+  endpoints = JSON.stringify(found);
+  const { alpaca, indi, addresses } = found;
+  const written = (address, port) => {
+    const code = element("code", "");
+    const [open, close] = address.includes(":") ? ["[", "]:"] : ["", ":"];
+    code.append(open, element("b", address), close, element("b", port));
+    return code;
+  };
+  $("#endpoints").replaceChildren(...[...new Set(addresses.map((a) => a.network))].flatMap((network) => {
+    const here = addresses.filter((a) => a.network === network);
+    const lines = [["Alpaca", alpaca], ["INDI", indi]].filter(([, port]) => port).map(([name, port]) => {
+      const [first, ...others] = here.map((a) => written(a.address, port));
+      const label = element("span", `${name} `), line = element("dd", "");
+      label.append(first);
+      line.append(label, ...others);
+      return line;
+    });
+    const blocked = here.filter((a) => !a.allowed).map((a) => a.address);
+    if (blocked.length) {
+      lines.push(element("dd", ""));
+      lines.at(-1).append(element("em", `Blocked until added to the allow list: ${blocked.join(", ")}`));
+    }
+    return [element("dt", network), ...lines];
+  }));
+  $("#endpoints").hidden = !addresses.length;
+  fitName();
+}
+showEndpoints().catch(() => {});  // before signing in too
+setInterval(() => showEndpoints().catch(() => {}), 15000);
+
 async function load() {
   const status = await api("status");
   if (status.must_change_passwords) return show("passwords");
   show("app");
   await startSite();
   await refreshStatus();
+  await showEndpoints();
   await refreshNetworks();
   const settings = await api("settings");
   const form = $("#settings");
@@ -317,7 +372,10 @@ function fitName() {
   const head = $("#head"), box = $("#info-box"), logo = $("#logo"), h = $("#unit");
   const beside = box.parentElement === head && !box.hidden;
   const gap = 8, tall = beside ? box.offsetHeight : 104, wide = head.clientWidth - (beside ? box.offsetWidth + gap : 0);
-  head.classList.remove("stacked");
+  head.classList.remove("stacked", "wide");
+  // Measured while the addresses have the whole width: what their longest part needs.
+  const need = Math.max(0, ...[...$("#endpoints").querySelectorAll("dd > :not(em)")]
+    .map((n) => Math.ceil(n.getBoundingClientRect().width) + 1));  // whole pixels wrap a character
   h.textContent = cut(unitName, UNIT_MAX);
   h.style.width = "max-content";
   let size = 20, side = 0;
@@ -332,6 +390,12 @@ function fitName() {
     size = 20;
     side = Math.min(wide, tall - 30);
     h.style.fontSize = `${size}px`;
+  }
+  // Under the name, if the logo can stay a fair size and leave them room.
+  const room = wide - need - (beside ? gap : 2 * gap);
+  if (need && !head.classList.contains("stacked") && room >= tall * 0.6) {
+    head.classList.add("wide");
+    side = Math.min(side, room);
   }
   logo.style.width = logo.style.height = `${side}px`;
   h.style.maxWidth = head.classList.contains("stacked") ? `${Math.max(side, wide)}px` : "";
@@ -400,12 +464,18 @@ function drawBudget(sockets, budget) {
   drawDraws(sockets, limit && used > limit);
   $("#usb-budget").className = limit && used > limit ? "bad" : "";
   const meter = $("#usb-meter");
-  meter.hidden = !limit;
-  Object.assign(meter, { max: limit || 1, high: (limit || 1) * 0.8, optimum: 0, value: used });
+  meter.hidden = false;
+  unavailable(meter, !limit);
+  Object.assign(meter, { max: limit || 1, high: (limit || 1) * 0.8, optimum: 0, value: limit ? used : 0 });
   const parts = [limit ? `${used} of ${limit} mA, ${limit - used < 0 ? `${used - limit} over` : `${limit - used} spare`}`
-                       : `${used} mA, limit unknown`];
+                       : `${used} mA declared`];
   if (volts) parts.push(`${volts.toFixed(2)} V into the Pi`);
   $("#usb-budget").textContent = parts.join(" · ");
+  if (!volts) {
+    const span = element("span", " · Input voltage");
+    unavailable(span, true);
+    $("#usb-budget").append(span);
+  }
 }
 
 function setMeasured(d) {
@@ -430,7 +500,7 @@ async function refreshOverview() {
     return li;
   };
   // Short in the box; the whole sentence is in the warning below when it matters.
-  const short = (h) => h.id === "power" ? { ok: "Power", wait: "Power dipped", bad: "Power weak" }[h.level]
+  const short = (h) => h.level === "unavailable" ? h.text : h.id === "power" ? { ok: "Power", wait: "Power dipped", bad: "Power weak" }[h.level]
     : h.id !== "disk" && h.id !== "heat" ? h.text
     : h.id === "disk" ? h.text.replace("Card nearly full: ", "") : h.text.replace(/ and .*/, "");
   // One dot for each socket, filled when something is in it.
@@ -447,8 +517,15 @@ async function refreshOverview() {
     }));
     return li;
   }).filter(Boolean);
-  $("#health").replaceChildren(...found.health.map((h) => item(h.level, short(h))), ...sockets);
-  $("#usb").hidden = !found.usb.length;
+  $("#health").replaceChildren(...found.health.map((h) => {
+    const li = item(h.level, short(h));
+    if (h.level === "unavailable") unavailable(li, true);
+    return li;
+  }), ...sockets);
+  for (const node of document.querySelectorAll('[data-tab="wifi"], [data-tab="hotspot"], [data-mode]')) {
+    unavailable(node, (found.unavailable || []).includes("wifi"));
+  }
+  $("#usb").hidden = !found.usb_budget && !found.usb.length;
   drawSockets(found.usb, found.usb_budget);
   // Connected first. "ZWO CCD ASI294MC Pro" is the ASI294MC Pro to its owner.
   const devices = [...found.devices].sort((a, b) => (a.state === "off") - (b.state === "off") || a.name.localeCompare(b.name));

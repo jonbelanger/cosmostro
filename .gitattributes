@@ -1,1 +1,5 @@
 *.patch -text
+# Run on Linux: a Windows checkout must not give them Windows line endings.
+*.sh text eol=lf
+*.env text eol=lf
+simulator-drivers/* text eol=lf

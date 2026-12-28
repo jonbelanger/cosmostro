@@ -18,6 +18,7 @@ from cosmostro.alpaca import images
 from cosmostro.alpaca.discovery import Discovery
 from cosmostro.alpaca.indi import Indi
 from cosmostro.alpaca.server import Registry, Server
+from cosmostro.devices import Devices
 
 WIDTH, HEIGHT = 300, 200
 NUMBERS = {"CCD_INFO": {"CCD_MAX_X": WIDTH, "CCD_MAX_Y": HEIGHT, "CCD_PIXEL_SIZE": 5,
@@ -143,6 +144,14 @@ class AlpacaTests(unittest.TestCase):
         self.assertEqual(self.status("/api/v1/camera/0/connected", {"connected": "True"}), 400)  # casing
         self.assertEqual(self.status("/api/v1/camera/0/connected", {"Connected": "yes"}), 400)
         self.assertEqual(self.cam("gain")["ErrorNumber"], 0x407)
+
+    def test_the_web_page_lists_the_device_numbers(self):
+        devices = Devices(None, [], "", "")
+        self.assertEqual({"port": None, "devices": []}, devices.alpaca())  # the driver is not running
+        port = self.server.server_address[1]
+        for name, element, value in (("ALPACA_ENABLE", "ENABLED", "On"), ("ALPACA_PORT", "PORT", str(port))):
+            devices.devices.setdefault("Cosmostro Alpaca Server", {})[name] = {"elements": {element: {"value": value}}}
+        self.assertEqual({"port": port, "devices": [{"type": "Camera", "number": 0, "name": "Cam"}]}, devices.alpaca())
 
     def test_2_exposure(self):
         self.cam("connected", {"Connected": "True"})

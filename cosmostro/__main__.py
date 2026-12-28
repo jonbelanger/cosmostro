@@ -7,20 +7,24 @@ import signal
 import threading
 
 from . import access, hw, indiproxy
+from .alpaca.indi import LOCAL
 from .controller import Controller
 from .devices import Devices, load_catalog
+from .focus import Focus
 from .health import Health
 from .phd2 import Guider, restart_phd2
 from .skysite import SkySite
 from .state import State
 from .tailscale import FakeTailscale, Tailscale
-from .vendor import FakeVendors, Vendors
+from .vendor import FakeVendors, Vendors, vendors_here
 from .web import App, DualStackServer, SecureServer, make_certificate, make_handler
 
 
 def main():
     parser = argparse.ArgumentParser(prog="cosmostro")
     parser.add_argument("--simulate", action="store_true", help="fake the network, touch nothing")
+    parser.add_argument("--board", choices=("pi5", "pi4", "other"), default="pi5",
+                        help="with --simulate: what to pretend to be; other has no Wi-Fi either")
     parser.add_argument("--port", type=int)
     parser.add_argument("--https-port", type=int)
     parser.add_argument("--state")
@@ -35,6 +39,9 @@ def main():
     if args.simulate:
         from .fake import FakeBackend
         backend = FakeBackend()
+        backend.wifi = args.board != "other"
+        if args.board != "pi5":
+            backend.boost = None
     else:
         from .nm import NMBackend
         backend = NMBackend()
@@ -50,7 +57,8 @@ def main():
     server = DualStackServer((host, port), make_handler(app))
     if args.simulate:
         from .fake import fake_usb, fake_usb_supply
-        app.health = Health(usb=fake_usb, supply=lambda: fake_usb_supply(backend.boost))
+        app.health = Health(throttled=lambda: None if args.board == "other" else 0, usb=fake_usb,
+                            supply=lambda: fake_usb_supply(backend.boost, args.board))
         app.reset_usb = lambda ids: None
         from .fakeindi import CATALOG, FakeIndi
         indi = FakeIndi()
@@ -82,20 +90,31 @@ def main():
         listener = indiproxy.listen(host, args.indi_port or 17624)
         threading.Thread(target=indiproxy.serve, daemon=True,
                          args=(listener, indi_address, backend.local_networks)).start()
-    # PHD2 listens on IPv4 only; take the same port on IPv6 and pass it through.
-    phd2_6 = indiproxy.listen(host, 14400 if args.simulate else args.phd2_port, False)
-    threading.Thread(target=indiproxy.serve, daemon=True,
-                     args=(phd2_6, app.guider.address, backend.local_networks, False)).start()
+    # PHD2 and indiserver listen on IPv4 only; take the same ports on IPv6 and pass them through.
+    forwarded = [(14400 if args.simulate else args.phd2_port, app.guider.address)]
+    if not args.simulate:  # in simulation the relay above already serves INDI on IPv6
+        forwarded.append((args.indi_server, indi_address))
+    for number, upstream in forwarded:
+        try:
+            listener = indiproxy.listen(host, number, False)
+        except OSError as e:
+            logging.error("no IPv6 on port %d: %s", number, e)
+            continue
+        threading.Thread(target=indiproxy.serve, daemon=True,
+                         args=(listener, upstream, backend.local_networks, False)).start()
     try:  # the firewall, before anything else is served
         backend.set_access(access.DEFAULT if state["allow"] is None else state["allow"])
     except Exception as e:
         logging.error("the allow list is not in force: %s", e)
+    app.focus = Focus("%s:%d" % indi_address if args.simulate else
+                      (LOCAL if args.indi_server == 7624 else "127.0.0.1:%d" % args.indi_server),
+                      app.guiding_camera)
     stop = threading.Event()
     manager = threading.Thread(target=controller.run, args=(stop,), daemon=True)
     manager.start()
     app.devices.notify = app.guider.note
     app.remote = FakeTailscale() if args.simulate else Tailscale()
-    app.vendors = FakeVendors() if args.simulate else Vendors()
+    app.vendors = FakeVendors() if args.simulate else Vendors(vendors=vendors_here())
     app.site = SkySite(state, backend, app.devices, app.guider)
     threading.Thread(target=app.site.run, args=(stop,), daemon=True).start()
     secure_port = args.https_port or (8443 if args.simulate else 443)

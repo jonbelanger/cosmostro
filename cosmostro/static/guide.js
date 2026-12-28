@@ -555,7 +555,7 @@ async function askActivity() {
 function describeActivity(now) {
   const secs = (s) => s.toFixed(s < 10 ? 1 : 0);
   if (pending) return ["busy", 1, `Sending “${pending.label}” to the Pi… ${secs((now - pending.at) / 1000)} s`];
-  if (now - heard > 3000) return ["late", 1, `No answer from the Pi for ${secs((now - heard) / 1000)} s`];
+  if (now - heard > 3000) return ["late", 1, `No answer from the unit for ${secs((now - heard) / 1000)} s`];
   if (!sample) return ["idle", 0, "Asking the Pi…"];
   const { data, at, took } = sample;
   const since = (now - at) / 1000;
@@ -591,7 +591,7 @@ setInterval(askActivity, 500);
 
 // The Status tab's lamp: green only while frames are arriving on a locked star.
 function guideLight(data) {
-  if (!data) return ["off", "Guider status unknown: no answer from the Pi"];
+  if (!data) return ["off", "Guider status unknown: no answer from the unit"];
   const exposure = data.exposure?.duration || 1;
   const stale = data.frame_age !== null && data.frame_age > exposure + 10;
   if (!data.online) return ["off", "Not guiding: PHD2 is not running"];

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" font-family="sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="60" y="24" font-size="15">Donuts, seeing and backlash</text>
+<path d="M60 370.0H700" stroke="#ddd"/><text x="52" y="374.0" text-anchor="end">0</text>
+<path d="M60 303.3H700" stroke="#ddd"/><text x="52" y="307.3" text-anchor="end">5</text>
+<path d="M60 236.6H700" stroke="#ddd"/><text x="52" y="240.6" text-anchor="end">10</text>
+<path d="M60 169.9H700" stroke="#ddd"/><text x="52" y="173.9" text-anchor="end">15</text>
+<path d="M60 103.2H700" stroke="#ddd"/><text x="52" y="107.2" text-anchor="end">20</text>
+<text x="60.0" y="388" text-anchor="middle">22800</text>
+<text x="220.0" y="388" text-anchor="middle">24800</text>
+<text x="380.0" y="388" text-anchor="middle">26800</text>
+<text x="540.0" y="388" text-anchor="middle">28800</text>
+<text x="700.0" y="388" text-anchor="middle">30800</text>
+<path d="M60.0 254.1 L70.7 260.6 L81.3 267.1 L92.0 273.5 L102.7 279.9 L113.3 286.2 L124.0 292.4 L134.7 298.6 L145.3 304.5 L156.0 310.3 L166.7 315.9 L177.3 321.2 L188.0 326.0 L198.7 330.2 L209.3 333.7 L220.0 336.1 L230.7 337.3 L241.3 337.1 L252.0 335.5 L262.7 332.7 L273.3 329.0 L284.0 324.5 L294.7 319.5 L305.3 314.2 L316.0 308.5 L326.7 302.7 L337.3 296.6 L348.0 290.5 L358.7 284.2 L369.3 277.9 L380.0 271.5 L390.7 265.1 L401.3 258.6 L412.0 252.1 L422.7 245.5 L433.3 238.9 L444.0 232.3 L454.7 225.7 L465.3 219.1 L476.0 212.4 L486.7 205.8 L497.3 199.1 L508.0 192.4 L518.7 185.7 L529.3 179.0 L540.0 172.3 L550.7 165.6 L561.3 158.9 L572.0 152.2 L582.7 145.4 L593.3 138.7 L604.0 132.0 L614.7 125.2 L625.3 118.5 L636.0 111.7 L646.7 105.0 L657.3 98.2 L668.0 91.5 L678.7 84.7 L689.3 78.0 L700.0 71.2" fill="none" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="60.0" cy="250.8" r="4" fill="#d9480f"/>
+<circle cx="124.0" cy="290.6" r="4" fill="#d9480f"/>
+<circle cx="188.0" cy="328.3" r="4" fill="#d9480f"/>
+<circle cx="252.0" cy="333.0" r="4" fill="#d9480f"/>
+<circle cx="316.0" cy="312.2" r="4" fill="#d9480f"/>
+<circle cx="380.0" cy="271.0" r="4" fill="#d9480f"/>
+<circle cx="444.0" cy="234.3" r="4" fill="#d9480f"/>
+<circle cx="508.0" cy="198.8" r="4" fill="#d9480f"/>
+<circle cx="572.0" cy="150.8" r="4" fill="#d9480f"/>
+<circle cx="636.0" cy="108.2" r="4" fill="#d9480f"/>
+<circle cx="644.0" cy="102.4" r="4" fill="#d9480f"/>
+<circle cx="652.0" cy="98.4" r="4" fill="#d9480f"/>
+<circle cx="668.0" cy="86.8" r="4" fill="#d9480f"/>
+<circle cx="700.0" cy="64.4" r="4" fill="#d9480f"/>
+<path d="M234.3 40 V370" stroke="#2b8a3e" stroke-dasharray="5 4"/><text x="234.3" y="52" fill="#2b8a3e" text-anchor="middle">best 24979</text>
+<text x="380" y="410" text-anchor="middle">Focuser position (steps)</text><text transform="translate(16 205) rotate(-90)" text-anchor="middle">FWHM (pixels)</text></svg>

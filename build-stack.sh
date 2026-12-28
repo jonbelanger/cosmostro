@@ -2,26 +2,33 @@
 # Make the bundle install.sh downloads: INDI, the ZWO and QHY drivers and PHD2, at the releases in
 # versions.env, with our patches. For whoever publishes a release; users do not need this.
 #
-#   ./build-stack.sh        on any computer with Docker (fastest on an arm64 one)
+#   ./build-stack.sh             for 64-bit Arm (Raspberry Pi), on any computer with Docker
+#   ARCH=amd64 ./build-stack.sh  for 64-bit Intel and AMD; also writes cosmostro/vendorfiles_amd64.py
 #
 # Writes to dist/:
 #   cosmostro-stack-N.tar.gz          the programs, their licenses and the list of OS packages they need
 #   cosmostro-stack-N-source.tar.gz   the source they were built from, patches applied
 # and records the bundle's checksum in versions.env.
-# QHY's and ZWO's libraries and firmware are left out of both: each Pi downloads them when asked.
+# QHY's and ZWO's libraries and firmware are left out of both: each appliance downloads them when asked.
 set -eu
 src="$(cd "$(dirname "$0")" && pwd)"
 . "$src/versions.env"
-name="cosmostro-stack-$STACK_VERSION"
+arch="${ARCH:-arm64}"
+case "$arch" in
+    arm64) name="cosmostro-stack-$STACK_VERSION"; checksum=STACK_SHA256 ;;
+    amd64) name="cosmostro-stack-$STACK_VERSION-amd64"; checksum=STACK_SHA256_AMD64 ;;
+    *) echo "ARCH is arm64 or amd64" >&2; exit 1 ;;
+esac
 
 if [ "${1:-}" != --inside ]; then
     mkdir -p "$src/dist"
-    docker run --rm --platform linux/arm64 -v "$src:/src:ro" -v "$src/dist:/out" \
+    docker run --rm --platform "linux/$arch" -e "ARCH=$arch" -v "$src:/src:ro" -v "$src/dist:/out" \
         debian:trixie /src/build-stack.sh --inside
     sum="$( (cd "$src/dist" && shasum -a 256 "$name.tar.gz" 2>/dev/null || sha256sum "$name.tar.gz") | cut -d' ' -f1)"
-    sed "s/^STACK_SHA256=.*/STACK_SHA256=$sum/" "$src/versions.env" > "$src/dist/versions.env.new"
+    sed "s/^$checksum=.*/$checksum=$sum/" "$src/versions.env" > "$src/dist/versions.env.new"
     cat "$src/dist/versions.env.new" > "$src/versions.env"
     rm "$src/dist/versions.env.new"
+    if [ "$arch" = amd64 ]; then cp "$src/dist/vendorfiles_amd64.py" "$src/cosmostro/"; fi
     echo "dist/$name.tar.gz  $sum"
     echo "dist/$name-source.tar.gz"
     exit 0
@@ -33,7 +40,7 @@ apt-get update -q
 apt-get install -y -q ca-certificates git cmake build-essential pkg-config gettext zlib1g-dev \
     libev-dev libcfitsio-dev libnova-dev libusb-1.0-0-dev libcurl4-openssl-dev libgsl-dev libjpeg-dev \
     libfftw3-dev librtlsdr-dev libtheora-dev libogg-dev libeigen3-dev libopencv-dev \
-    libwxgtk3.2-dev wx-common libx11-dev libgtk-3-dev libudev-dev nlohmann-json3-dev fxload
+    libwxgtk3.2-dev wx-common libx11-dev libgtk-3-dev libudev-dev nlohmann-json3-dev fxload python3
 
 work=/var/tmp/cosmostro-build
 mkdir -p "$work"
@@ -47,10 +54,13 @@ fetch() {  # name url tag
     done
 }
 
+# INDI makes every warning an error, and on x86 GCC 14 warns wrongly about one of its drivers.
+relax=; if [ "$arch" = amd64 ]; then relax=-DFIX_WARNINGS=OFF; fi
+
 build() {  # source-dir build-name [cmake options]
     dir="$1"; build_name="$2"; shift 2
     cmake -S "$dir" -B "$work/build-$build_name" -DCMAKE_INSTALL_PREFIX=/usr \
-        -DCMAKE_BUILD_TYPE=Release "$@"
+        -DCMAKE_BUILD_TYPE=Release $relax "$@"
     cmake --build "$work/build-$build_name" -j"$(nproc)"
     cmake --install "$work/build-$build_name"
 }
@@ -63,6 +73,9 @@ build "$third/libasi" libasi    # needed to build against; not put in the bundle
 build "$third/indi-asi" indi-asi
 build "$third/libqhy" libqhy    # likewise
 build "$third/indi-qhy" indi-qhy
+if [ "$arch" = amd64 ]; then  # which of the makers' files a PC downloads
+    python3 "$src/make-vendor-list.py" "$third" "$work" "$THIRDPARTY_TAG" /out/vendorfiles_amd64.py
+fi
 fetch phd2 https://github.com/OpenPHDGuiding/phd2.git "$PHD2_TAG"
 build "$work/phd2" phd2 -DUSE_SYSTEM_LIBINDI=ON -DOPENSOURCE_ONLY=ON
 
@@ -102,7 +115,7 @@ while read -r lib; do
     real="$(readlink -f "$lib")"
     if grep -qxF -e "$lib" -e "$real" -e "/usr$lib" files vendor; then continue; fi
     owner="$(dpkg -S "$real" 2>/dev/null || dpkg -S "${real#/usr}" 2>/dev/null || dpkg -S "$lib")"
-    echo "$owner" | sed 's/: .*//; s/:arm64//g' | tr ', ' '\n\n' >> packages
+    echo "$owner" | sed 's/: .*//; s/:arm64//g; s/:amd64//g' | tr ', ' '\n\n' >> packages
 done < libs
 echo fxload >> packages
 grep . packages | sort -u > "$doc/packages.txt"

@@ -4,7 +4,8 @@ ASCOM Alpaca access to the equipment on your INDI server, as an ordinary INDI dr
 and Alpaca programs find your cameras, mount, focuser, filter wheel and rotator by themselves,
 while Ekos, PHD2 and other INDI clients carry on using the same hardware.
 
-Written from scratch for [cosmostro](../README.md) to run well on a Raspberry Pi.
+Written from scratch for [cosmostro](../README.md) to run well on small computers such as a
+Raspberry Pi.
 
 ## Features
 
@@ -12,7 +13,7 @@ Written from scratch for [cosmostro](../README.md) to run well on a Raspberry Pi
 - **Binary image transfer (`ImageBytes`)**, so a 16-bit frame goes over the network as 16-bit
   pixels and not as a wall of JSON text. JSON is still there for clients that want it.
 - **Shared memory from indiserver**, so frames are not base64-encoded just to cross from one
-  program on the Pi to another.
+  program to another on the same computer.
 - **gzip when the client asks for it.**
 - **Images the right way up.** Rows are flipped only when the frame says it is bottom-up.
 - **Gain and offset on ZWO cameras too**, which keep them among their general controls.
@@ -41,6 +42,14 @@ In any INDI control panel, under **Cosmostro Alpaca Server**:
 Changes are saved at once, in `~/.indi/cosmostro_alpaca.json`. Device numbers and unique ids are
 kept too, so clients find the same device again after a restart.
 
+A program that asks for a device number instead of finding devices by itself needs the number of
+that kind of device: camera 0, camera 1, telescope 0 and so on. cosmostro's **Devices** tab lists
+them under **Alpaca devices** with the address and port, and so does the server's own page at
+`http://<address>:11111/`. cosmostro also shows its addresses at the top of every page.
+
+On Windows, give ASCOM the IP address, IPv4 or IPv6: it does not accept a Tailscale name. Over
+Tailscale, discovery does not find the server, so enter the address.
+
 ## Install
 
 `install.sh` in the folder above does it: the code goes to `/opt/cosmostro`, the launcher in this
@@ -63,6 +72,6 @@ Checked against the source of the server bundled with INDI, commit `3ad1167` (25
 
 ## Status
 
-Tested against a simulated INDI server, and tried with a ZWO ASI294MC Pro, a QHY5-M and CCDciel.
-Mounts, focusers, filter wheels and rotators have not been tried on real hardware, and SharpCap
-and NINA have not been tried yet.
+Tested against a simulated INDI server, and tried with a ZWO ASI294MC Pro, a QHY5-M, CCDciel and
+SharpCap (on Windows, over Tailscale, with the QHY5-M). Mounts, focusers, filter wheels and rotators
+have not been tried on real hardware, and NINA has not been tried yet.

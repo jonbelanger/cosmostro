@@ -219,6 +219,16 @@ input.slider:checked::after { transform: translateX(1.35rem); background: #fbb; 
 #health li.sockets::before { display: none; }
 #health li.sockets i { width: .5rem; height: .65rem; border: 1px solid #a55; border-radius: 1px; box-sizing: border-box; }
 #health li.sockets i.used { background: #3c3; border-color: #6f6; }
+/* The addresses sit under the name, between the logo and the box, where app.js finds room
+   for them ("wide"). Otherwise the wrapper dissolves and they take the whole width below. */
+#title { display: contents; }
+#head.wide #title { display: block; grid-column: 2; grid-row: 1; min-width: 0; }
+#endpoints { grid-column: 1 / -1; margin: .4rem 0 0; font-size: .7rem; line-height: 1.45; text-align: center; }
+#endpoints dt { margin: .2rem 0 0; font-size: inherit; text-transform: uppercase; letter-spacing: .09em; }
+#endpoints dd { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .9rem; margin: 0 0 .1rem; overflow-wrap: anywhere; }
+#endpoints span { color: #a55; }
+#endpoints code { font-size: inherit; color: #e8b4b4; }
+#endpoints b { font-weight: normal; user-select: all; }
 #mount-box { grid-column: 1 / -1; margin-top: .4rem; text-align: center; }
 #mount-box p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1rem; font-variant-numeric: tabular-nums; }
 #mount-box span { white-space: nowrap; }
@@ -233,3 +243,7 @@ form#login, form#passwords { padding: .25rem .9rem .75rem; }
 #usb-meter { width: 100%; }
 #access textarea { width: 100%; box-sizing: border-box; font-family: monospace; }
 #connections { overflow-wrap: anywhere; }
+#focus-image, #focus-plot { display: block; max-width: 100%; margin-top: .5rem; }
+#focus-size { font-size: 1.6rem; font-weight: 600; }
+.unavailable { opacity: .4; cursor: not-allowed; }
+.unavailable * { pointer-events: none; }

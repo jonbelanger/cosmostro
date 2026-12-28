@@ -13,6 +13,9 @@
 
 ## What it does not protect against
 
+- The sign-in page shows, without a login, the unit's name, its devices and health, the mount's time
+  and place, and its Alpaca and INDI addresses, to anyone on a local network or your tailnet. A
+  visitor from the internet sees the name only.
 - INDI, Alpaca and PHD2 have no passwords: every listed address, and every program on such a
   computer, has full control of the equipment. A web page open in a browser on a listed computer
   may be able to send commands to INDI.
@@ -20,11 +23,11 @@
 - The phone's sign-in window sends the admin password over plain http, inside the Wi-Fi's encryption.
 - The cosmostro service runs as root.
 - The firewall is put in place when cosmostro starts, a moment after the network is up.
-- Anyone holding the SD card can read and change everything on it.
+- Anyone holding the SD card or disk can read and change everything on it.
 
 ## What to do
 
-- Do not forward ports to the Pi from your router. To reach it from away, use Tailscale.
+- Do not forward ports to the appliance from your router. To reach it from away, use Tailscale.
 - Keep the allow list as short as your equipment needs.
 - Keep SSH off when not in use.
 - Update the operating system now and then (`sudo apt update && sudo apt full-upgrade`).

@@ -53,6 +53,10 @@ class FakeBackend:
     ssh = False
 
     boost = False
+    wifi = True
+
+    def has_wifi(self):
+        return self.wifi
     access = None
 
     def set_access(self, entries):
@@ -175,6 +179,8 @@ def fake_usb() -> list:
             socket_("USB 2", 2, ("03c3:1f10", "ZWO EAF", 100))]
 
 
-def fake_usb_supply(boost: bool = False) -> dict:
+def fake_usb_supply(boost: bool = False, board: str = "pi5") -> dict:
     """A supply not detected as 5 A, so that going over budget can be seen."""
+    if board != "pi5":
+        return {"limit_ma": 1200 if board == "pi4" else None, "volts": None}
     return {"limit_ma": 1600 if boost else 600, "volts": 5.08}

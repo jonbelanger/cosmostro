@@ -1,0 +1,34 @@
+From: cosmostro
+Subject: [PATCH] indiserver: do not lose FIFO commands sent back to back
+
+When the writer of a command closed the FIFO, indiserver closed its end and then opened it
+again. A program sending the next command in between was refused (ENXIO), or had its write
+accepted and then discarded with the pipe, so a driver silently failed to start or stop.
+
+On Linux, open the new end before closing the old one, so there is always a reader.
+---
+diff --git a/indiserver/Fifo.cpp b/indiserver/Fifo.cpp
+index 291767f..dc56329 100644
+--- a/indiserver/Fifo.cpp
++++ b/indiserver/Fifo.cpp
+@@ -213,8 +213,20 @@ void Fifo::read(void)
+             buffer[bufferPos] = '\0';
+             processLine(buffer);
+         }
++#ifdef __linux__
++        // The last writer has gone. Open the pipe again before letting go of it: with no reader,
++        // even for a moment, the next writer is refused, or what it has just written is thrown
++        // away with the pipe. Linux only: elsewhere a second reader of a pipe that is already
++        // open may see the end of file at once, over and over.
++        const int ended = fd;
++        fdev.stop();
++        bufferPos = 0;
++        open();
++        ::close(ended);
++#else
+         close();
+         open();
++#endif
+         return;
+     }
+     if (rd == -1)

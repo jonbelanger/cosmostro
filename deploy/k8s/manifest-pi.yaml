@@ -1,0 +1,74 @@
+# The Pi with the camera. Deploy the main manifest first: it makes the namespace.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cosmostro-data-pi
+  namespace: cosmostro
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cosmostro-pi
+  namespace: cosmostro
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: cosmostro-pi}
+  template:
+    metadata:
+      labels: {app: cosmostro-pi}
+    spec:
+      # The arm64 image was loaded into this node only, and the camera is plugged into it.
+      nodeSelector: {kubernetes.io/hostname: pi-9468}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostname: cosmostro-pi  # its name on a tailnet
+      containers:
+        - name: cosmostro
+          image: docker.io/library/cosmostro-base:1-arm64
+          imagePullPolicy: Never
+          command: [tini, --, sh, -c]
+          args:
+            - mkdir -p /opt/src && tar -xzf /code/code.tar.gz -C /opt/src && exec python3 -u /opt/src/deploy/k8s/run.py
+          # For the cameras: this pod has, in effect, root on the node.
+          securityContext: {privileged: true}
+          ports:
+            - {name: https, containerPort: 443}
+          readinessProbe:
+            tcpSocket: {port: https}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1536Mi}
+          volumeMounts:
+            - {name: dev, mountPath: /dev}
+            - {name: code, mountPath: /code, readOnly: true}
+            - {name: data, mountPath: /var/lib/cosmostro, subPath: state}
+            - {name: data, mountPath: /home/astro, subPath: astro}
+            - {name: data, mountPath: /var/lib/tailscale, subPath: tailscale}
+      volumes:
+        - name: dev
+          hostPath: {path: /dev}
+        - name: code
+          configMap: {name: cosmostro-code}
+        - name: data
+          persistentVolumeClaim: {claimName: cosmostro-data-pi}
+---
+# Only the web page. INDI has no password; reach it with `kubectl port-forward` (see README.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cosmostro-pi
+  namespace: cosmostro
+spec:
+  type: NodePort
+  selector: {app: cosmostro-pi}
+  ports:
+    - {name: https, port: 443, targetPort: https, nodePort: 30444}

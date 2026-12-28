@@ -4,7 +4,10 @@ cosmostro's own code is under the [Apache License 2.0](LICENSE). It runs alongsi
 other people, under their licenses. Names of projects and makers are used only to say what
 cosmostro works with; it is not affiliated with or endorsed by any of them.
 
-## In the release bundle (`cosmostro-stack-N.tar.gz`)
+## In the release bundles
+
+`cosmostro-stack-N.tar.gz` is for 64-bit Arm (Raspberry Pi), `cosmostro-stack-N-amd64.tar.gz` for
+64-bit Intel and AMD.
 
 Compiled by us from these releases (`versions.env`), with the changes in [`patches/`](patches/README.md):
 
@@ -15,12 +18,12 @@ Compiled by us from these releases (`versions.env`), with the changes in [`patch
 | [PHD2](https://github.com/OpenPHDGuiding/phd2) | Craig Stark, the Open PHD Guiding team and contributors | BSD-3-Clause, plus the parts it bundles |
 
 The license texts are in the bundle, installed to `/usr/share/doc/cosmostro-stack/licences/`. The
-exact source, with our changes applied, is published beside each bundle as
-`cosmostro-stack-N-source.tar.gz`. Our patches carry the license of the project each one changes.
+exact source, with our changes applied, is published beside each bundle, as
+`cosmostro-stack-N-source.tar.gz` and `cosmostro-stack-N-amd64-source.tar.gz`. Our patches carry the license of the project each one changes.
 
 ## Not distributed by us
 
-| Software | Where the Pi gets it |
+| Software | Where the appliance gets it |
 |---|---|
 | Raspberry Pi OS and Debian packages | Raspberry Pi's and Debian's servers |
 | [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause), installed but off | Tailscale's package server. Using the service is under Tailscale's terms |

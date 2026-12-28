@@ -532,7 +532,9 @@ async function refreshOverview() {
   $("#lamps").replaceChildren(...devices.map((d) => {
     const li = item(d.state, "");
     li.title = d.name;
-    li.append(element("span", cut(d.name.replace(/^\w+ CCD (?=\S)/, "").replace(/ Simulator$/, " Sim"), DEVICE_MAX)));
+    // Our own simulators keep their kind instead: "CM CCD Sim" and "CM Focuser Sim".
+    const short = d.name.replace(/^Cosmostro (?=.* Simulator$)/, "CM ").replace(/^(?!CM )\w+ CCD (?=\S)/, "").replace(/ Simulator$/, " Sim");
+    li.append(element("span", cut(short, DEVICE_MAX)));
     if (d.use) li.append(element("small", d.use));
     return li;
   }));

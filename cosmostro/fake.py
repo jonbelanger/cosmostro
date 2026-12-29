@@ -125,8 +125,25 @@ class FakeBackend:
     def local_networks(self):
         return [a for group in self.addresses().values() for a in group]
 
+    wired = None
+
     def set_wired(self, method, values):
+        self.wired = {"method": method, "values": values}
         self.log.append(("wired", method, values))
+
+    def export_system(self):
+        return {"networks": [{"ssid": s, "password": n["password"], "hidden": n["hidden"]}
+                             for s, n in self.saved.items()],
+                "hotspot_password": self.hotspot_password, "wired": self.wired, "usb_boost": self.boost,
+                "settings": dict(self.values)}
+
+    def import_system(self, system):
+        self.saved = {n["ssid"]: {"password": n["password"], "hidden": n["hidden"]} for n in system["networks"]}
+        self.values.update(system["settings"])
+        if system["wired"]:
+            self.set_wired(system["wired"]["method"], system["wired"]["values"])
+        if system["usb_boost"] is not None and self.boost is not None:
+            self.boost = system["usb_boost"]
 
     def connectivity(self):
         return [{"name": "Router answers", "ok": True}, {"name": "DNS works", "ok": True},

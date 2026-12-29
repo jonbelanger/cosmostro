@@ -12,7 +12,8 @@ from .controller import Controller
 from .devices import Devices, load_catalog
 from .focus import Focus
 from .health import Health
-from .phd2 import Guider, restart_phd2
+from .mount import MountControl
+from .phd2 import Guider, remote_clients, restart_phd2
 from .skysite import SkySite
 from .state import State
 from .tailscale import FakeTailscale, Tailscale
@@ -117,6 +118,14 @@ def main():
     app.vendors = FakeVendors() if args.simulate else Vendors(vendors=vendors_here())
     app.site = SkySite(state, backend, app.devices, app.guider)
     threading.Thread(target=app.site.run, args=(stop,), daemon=True).start()
+    # Where a program on another computer can be connected: INDI, its relay, Alpaca and PHD2.
+    fixed = [args.indi_server, args.phd2_port] + ([args.indi_port or 17624, 14400] if args.simulate else [])
+
+    def clients():
+        ports = set(fixed) | app.devices.server_ports()
+        return sorted({address for port in ports for address in remote_clients(port)})
+    app.mount = MountControl(state, app.devices, app.site, app.guider, clients=clients)
+    threading.Thread(target=app.mount.run, args=(stop,), daemon=True).start()
     secure_port = args.https_port or (8443 if args.simulate else 443)
     try:  # the page works without it; only "use the phone's GPS" needs it
         certificate, key = make_certificate(os.path.dirname(state.path) or ".", backend.hostname())

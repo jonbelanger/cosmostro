@@ -75,6 +75,23 @@ greyed out on the page elsewhere.
 - Time and location written to the mount, with the result shown, and **Send again** 🧪
 - The mount's own time and position shown at the top of the page 🧪
 
+## Mount 🧪
+
+The **Mount** tab: time, location and the mount, with these controls for a mount on INDI. The controls
+have been tried with INDI's Telescope Simulator only.
+
+- **Emergency stop:** ends slewing, tracking and guiding. It cannot stop another program from sending
+  the mount off again
+- **Park** and **unpark**, to the position the mount or its driver has
+- **Meridian flip:** slews again to the same spot from the other side of the pier, once the target is
+  past the meridian; guiding starts again if it was running
+- **Parks by itself**, with no phone needed, unless a program on another computer is connected:
+  - past the meridian without having flipped (on by default, 5°, settable from 0 to 45). Needs the
+    time and location; a mount that does not say which side of the pier it is on is only parked if it
+    was seen crossing the meridian while tracking. A mount that will not park is told to stop
+  - at a chosen time within the next 24 hours, in half hours, once (off by default)
+- **Guide logs** (Guide tab, under Log): one button downloads the night's PHD2 guide logs, noon to noon, as a zip
+
 ## Equipment (INDI)
 
 - INDI server on port 7624 for Ekos, KStars and any other INDI client
@@ -202,6 +219,10 @@ Stock KStars works as an INDI client and can use the appliance's PHD2. These fix
 - Time zone, language and Wi-Fi country
 - Reboot, shut down, log out
 - Restore defaults: erases all configuration, as if new 🧪
+- **Backup and restore** 🧪: one file with the settings, saved sites and networks (with their
+  passwords, readable), guiding profiles, calibration, darks and driver settings. It can be restored
+  from the first-password screen of a new or wiped unit. Not included: Tailscale sign-in, the SSH
+  switch, camera makers' software and logs
 
 ## Security
 

@@ -56,6 +56,15 @@ def fits(pixels: array) -> bytes:
     return header.ljust(2880).encode() + data + bytes(-len(data) % 2880)
 
 
+SCOPE_SWITCHES = (
+    ("ON_COORD_SET", "OneOfMany", (("TRACK", "On"), ("SLEW", "Off"), ("SYNC", "Off"))),
+    ("TELESCOPE_PARK", "OneOfMany", (("PARK", "Off"), ("UNPARK", "On"))),
+    ("TELESCOPE_ABORT_MOTION", "AtMostOne", (("ABORT", "Off"),)),
+    ("TELESCOPE_TRACK_STATE", "OneOfMany", (("TRACK_ON", "On"), ("TRACK_OFF", "Off"))),
+    ("TELESCOPE_PIER_SIDE", "AtMostOne", (("PIER_WEST", "On"), ("PIER_EAST", "Off"))),
+)
+
+
 def definition(device: str) -> str:
     d = quoteattr(device)
     text = ("<defSwitchVector device=%s name='CONNECTION' label='Connection' group='Main Control'"
@@ -77,6 +86,9 @@ def definition(device: str) -> str:
                  " group='Site' perm='rw' state='Idle'><defNumber name='LAT' label='Lat'>0"
                  "</defNumber><defNumber name='LONG' label='Lon'>0</defNumber><defNumber"
                  " name='ELEV' label='Elevation (m)'>0</defNumber></defNumberVector>") % (d, d)
+        for name, rule, elements in SCOPE_SWITCHES:
+            text += "<defSwitchVector device=%s name='%s' perm='rw' rule='%s' state='Idle'>%s</defSwitchVector>" % (
+                d, name, rule, "".join("<defSwitch name='%s'>%s</defSwitch>" % e for e in elements))
     if device == FOCUSER:
         text += ("<defNumberVector device=%s name='ABS_FOCUS_POSITION' label='Position' group='Main Control'"
                  " perm='rw' state='Idle'><defNumber name='FOCUS_ABSOLUTE_POSITION' label='Ticks' min='0'"
@@ -113,10 +125,18 @@ class FakeIndi:
         self.position = 27000
         self.wants_images = []
         self.refuse = set()  # properties answered with Alert, as an aligned mount does
+        self.flips = True  # a goto ends on the side of the pier meant for past the meridian
         self.lock = threading.RLock()
         self.server = socket.create_server(("127.0.0.1", 0))
         self.address = self.server.getsockname()
         threading.Thread(target=self._accept, daemon=True).start()
+
+    def side(self, device: str, pier: str):
+        with self.lock:
+            self._broadcast("<setSwitchVector device=%s name='TELESCOPE_PIER_SIDE' state='Ok'>%s"
+                            "</setSwitchVector>" % (quoteattr(device), "".join(
+                                "<oneSwitch name='%s'>%s</oneSwitch>" % (e, "On" if e == pier else "Off")
+                                for e in ("PIER_WEST", "PIER_EAST"))))
 
     def expose(self, device: str, state: str, seconds: float):
         with self.lock:
@@ -199,6 +219,9 @@ class FakeIndi:
                     return
                 if name == "ABS_FOCUS_POSITION" and name not in self.refuse:
                     self.position = int(float(values["FOCUS_ABSOLUTE_POSITION"]))
+                for switch, rule, elements in SCOPE_SWITCHES:  # one on, the others off
+                    if name == switch and rule == "OneOfMany":
+                        values = {e: values.get(e, "Off") for e, _ in elements}
                 if name in self.refuse:
                     self._broadcast("<set%sVector device=%s name=%s state='Alert'></set%sVector>"
                                     % (kind, quoteattr(device), quoteattr(name), kind))
@@ -207,3 +230,5 @@ class FakeIndi:
                                for k, v in values.items())
                 self._broadcast("<set%sVector device=%s name=%s state='Ok'>%s</set%sVector>"
                                 % (kind, quoteattr(device), quoteattr(name), body, kind))
+                if name == "EQUATORIAL_EOD_COORD" and self.flips:  # a goto past the meridian
+                    self.side(device, "PIER_EAST")

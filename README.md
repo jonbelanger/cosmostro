@@ -62,6 +62,10 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 - [Camera and focuser simulators](simulator-drivers/README.md), to try focusing and guiding indoors
 
 **In the field**
+- A Mount tab: time, location, emergency stop, park, meridian flip, and, when no program is
+  connected, parking by itself past the meridian or at a chosen time
+- The night's PHD2 guide logs in one download
+- Back up every setting, and restore it after a wipe
 - Time and location from your phone to the Pi and the mount, and shown back from the mount
 - Health at a glance: power, temperature, disk space, Wi-Fi, cable and USB sockets
 - Name each unit, for when you run more than one

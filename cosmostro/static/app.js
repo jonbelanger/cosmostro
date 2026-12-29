@@ -9,6 +9,7 @@ function say(text, bad) {
 
 function show(view) {
   for (const id of ["login", "passwords", "app"]) $("#" + id).hidden = id !== view;
+  $("#restore-first").hidden = view !== "passwords";
   // Signed in, devices and health sit beside the logo. Before that they go under the form.
   // The mount stays with the logo either way, so it is above the login boxes.
   if (view === "app") $("#mount-box").before($("#info-box"));

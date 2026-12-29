@@ -306,6 +306,13 @@ class Devices:
                                 for n in sorted(self.devices)],
                     "messages": self.messages}
 
+    def server_ports(self) -> set:
+        """The ports the relay and Alpaca drivers say they listen on; both can be moved."""
+        with self.lock:
+            return {int(float(props[name]["elements"]["PORT"]["value"]))
+                    for props in self.devices.values() for name in ("RELAY_PORT", "ALPACA_PORT")
+                    if "PORT" in props.get(name, {}).get("elements", {})}
+
     def alpaca(self) -> dict:
         """What an Alpaca program asks for: the port, and each device's type and number."""
         with self.lock:

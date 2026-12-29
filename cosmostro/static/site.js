@@ -200,7 +200,7 @@ $("#save-site").onsubmit = (event) => {
 
 for (const button of document.querySelectorAll("#chips button")) {
   button.onclick = () => {
-    const place = button.id === "chip-guide" ? "guide" : "site";
+    const place = button.id === "chip-guide" ? "guide" : "mount";
     tabChosen = true;
     openTab(place);
     if (place === "guide") act(openGuide);
@@ -221,7 +221,7 @@ async function startSite() {
   refreshGuider().catch(() => {});
   const ready = data.clock.source && data.place?.confirmed
     && data.mounts.every((m) => !m.connected || (m.time === "ok" && m.place === "ok"));
-  if (!tabChosen) openTab(location.hash === "#site" || !ready ? "site" : "status");
+  if (!tabChosen) openTab(location.hash === "#site" || !ready ? "mount" : "status");
   clearInterval(siteTimer);
   siteTimer = setInterval(() => {
     if ($("#app").hidden) return;

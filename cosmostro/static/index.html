@@ -53,6 +53,16 @@
   <p>Your phone will drop off the hotspot. Rejoin with the new Wi-Fi password, then log in.</p>
 </form>
 
+<details id="restore-first" class="panel" hidden>
+  <summary>Restore from a backup instead</summary>
+  <form class="restore-backup">
+    <label>Backup file <input name="file" type="file" accept=".zip" required></label>
+        <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
+        <button class="danger">Restore this backup</button>
+    <p class="hint">On a new or wiped unit the current password is admin. The backup's passwords replace it.</p>
+  </form>
+</details>
+
 <div id="below"></div>
 
 <main id="app" hidden>
@@ -63,9 +73,9 @@
     <button type="button" id="chip-guide" class="chip">Guider …</button>
   </div>
   <nav role="tablist">
-    <button type="button" role="tab" data-tab="site">Site</button>
     <button type="button" role="tab" data-tab="status">Status</button>
     <button type="button" role="tab" data-tab="devices">Devices</button>
+    <button type="button" role="tab" data-tab="mount">Mount</button>
     <button type="button" role="tab" data-tab="guide">Guide</button>
     <button type="button" role="tab" data-tab="focus">Focus</button>
     <button type="button" role="tab" data-tab="wifi">Wi-Fi</button>
@@ -74,7 +84,9 @@
     <button type="button" role="tab" data-tab="device">System</button>
   </nav>
 
-  <section id="site-tab" role="tabpanel">
+  <section id="mount-tab" role="tabpanel">
+    <button type="button" id="mount-stop" class="danger">EMERGENCY STOP</button>
+    <p class="hint">Stops slewing, tracking and guiding at once. A program on your laptop can still send the mount off again: stop it there too. If the mount does not stop, cut its power.</p>
     <div class="panel">
       <h2>Time</h2>
       <div id="time-state" role="status"></div>
@@ -111,10 +123,30 @@
     </div>
     <div class="panel">
       <h2>Mount</h2>
+      <label id="mount-pick-row" hidden>Mount <select id="mount-pick"></select></label>
+      <div id="mount-now" role="status"></div>
+      <div class="profile-buttons">
+        <button type="button" id="mount-park">Park</button>
+        <button type="button" id="mount-unpark">Unpark</button>
+        <button type="button" id="mount-flip">Meridian flip</button>
+      </div>
+      <p class="hint">Park goes to the park position set in the mount or its driver: check it once in daylight. Meridian flip slews again to the same spot, from the other side of the pier, and works once the target is past the meridian. If PHD2 was guiding, it starts again.</p>
       <div id="mount-state" role="status"></div>
       <button type="button" id="resend" hidden>Send again</button>
       <p class="hint">Power the mount, wait for green here, then align it from the hand controller. Once aligned it keeps what it has.</p>
       <p class="hint">KStars can send the laptop's own time and location to the mount. Set KStars to take them from the mount instead.</p>
+    </div>
+    <div class="panel">
+      <h2>Park by itself</h2>
+      <p><strong>The unit will not park by itself, past the meridian or at the chosen time, while a program on another computer is connected</strong> (Ekos, NINA, PHD2 and the like). That program is then in charge of the mount.</p>
+      <label class="row"><input type="checkbox" id="limit-on"> Park when past the meridian and not flipped</label>
+      <label>Degrees past the meridian <input type="number" id="limit-deg" min="0" max="45" step="0.5" inputmode="decimal"></label>
+      <p id="limit-state" role="status"></p>
+      <p class="hint">1° is 4 minutes of tracking.</p>
+      <label class="row"><input type="checkbox" id="at-on"> Park at this time</label>
+      <label>Time, on this phone's clock <select id="park-at"></select></label>
+      <p id="at-note" class="hint" role="status"></p>
+      <ul id="mount-events"></ul>
     </div>
   </section>
 
@@ -254,6 +286,12 @@
     </div>
 
     <div id="sub-log">
+    <div class="panel">
+      <h2>Guide logs</h2>
+      <p id="guidelogs-note"></p>
+      <p><a class="action" id="guidelogs" href="/api/guidelogs.zip" download hidden>Download the night's guide logs</a></p>
+      <p class="hint">A night runs from noon to noon. Open the logs in PHD2 Log Viewer.</p>
+    </div>
       <ol id="guide-log" class="log"></ol>
     </div>
 
@@ -470,6 +508,19 @@
       <p class="hint">A command line for experts. Log in as <strong>cosmostro</strong> with your admin password; it has full control of the unit.</p>
     </div>
     <div class="panel">
+      <h2>Backup and restore</h2>
+      <form id="backup">
+        <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
+        <button>Download a backup</button>
+      </form>
+      <p class="hint">Settings, saved sites and networks, guiding profiles, calibration, darks and driver settings. It holds your Wi-Fi passwords in readable form: keep it private. Not included: Tailscale sign-in, SSH switch, camera makers' software and logs.</p>
+      <form class="restore-backup">
+        <label>Backup file <input name="file" type="file" accept=".zip" required></label>
+        <label>Current admin password <input name="current" type="password" autocomplete="current-password" required></label>
+        <button class="danger">Restore this backup</button>
+      </form>
+    </div>
+    <div class="panel">
       <h2>Restore defaults</h2>
       <form id="restore">
         <p>Wipes <strong>all configuration</strong>, as if the unit were new, then restarts it. The hotspot comes back as <strong>cosmostro</strong> / <strong>cosmostro</strong>, the login as <strong>admin</strong> / <strong>admin</strong>.</p>
@@ -484,5 +535,6 @@
 <script src="/guide.js"></script>
 <script src="/site.js"></script>
 <script src="/focus.js"></script>
+<script src="/mount.js"></script>
 </body>
 </html>

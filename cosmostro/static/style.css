@@ -247,3 +247,11 @@ form#login, form#passwords { padding: .25rem .9rem .75rem; }
 #focus-size { font-size: 1.6rem; font-weight: 600; }
 .unavailable { opacity: .4; cursor: not-allowed; }
 .unavailable * { pointer-events: none; }
+
+/* ---- Mount. Ten tabs: on a narrow phone the row slides rather than wraps. */
+nav { overflow-x: auto; scrollbar-width: none; }
+nav button { flex: 1 0 auto; padding-left: .1rem; padding-right: .1rem; font-size: .73rem; }
+#mount-stop { display: block; width: 100%; min-height: 4.5rem; margin: .75rem 0 0; font-size: 1.3rem; font-weight: 700; letter-spacing: .06em; border-width: 2px; }
+#mount-events li { display: block; font-size: .85rem; }
+#mount-events .warn { color: #db3; }
+#restore-first summary { color: #c77; }

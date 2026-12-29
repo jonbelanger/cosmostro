@@ -485,6 +485,57 @@ class NMBackend:
         run("nmcli", "--wait", "30", "connection", "up", "id", WIRED, check=False)
         self._configure_sharing()
 
+    # -- backup --------------------------------------------------------
+
+    def _secret(self, profile: str) -> str:
+        return run("nmcli", "-s", "-e", "no", "-g", "802-11-wireless-security.psk",
+                   "connection", "show", "id", profile).strip()
+
+    def export_system(self) -> dict:
+        """What this computer holds rather than our settings file, passwords included."""
+        profiles = self._profiles()
+        wired = None
+        if WIRED in profiles:
+            v4, v6 = self._get(WIRED, "ipv4.method"), self._get(WIRED, "ipv6.method")
+            method = "share" if v4 == "shared" else "static" if "manual" in (v4, v6) else "auto"
+            values = {}
+            if method == "static":
+                for key, field, wanted in (("address", "ipv4.addresses", v4), ("gateway", "ipv4.gateway", v4),
+                                           ("address6", "ipv6.addresses", v6), ("gateway6", "ipv6.gateway", v6)):
+                    values[key] = self._get(WIRED, field) if wanted == "manual" else ""
+                values["dns"] = re.findall(r"[0-9a-fA-F.:]+", self._get(WIRED, "ipv4.dns") + " "
+                                           + self._get(WIRED, "ipv6.dns"))
+            wired = {"method": method, "values": values}
+        settings = self.settings()
+        return {"networks": [{"ssid": n["ssid"], "hidden": n["hidden"], "password": self._secret(PREFIX + n["ssid"])}
+                             for n in self.saved_networks()],  # most preferred first
+                "hotspot_password": self._secret(HOTSPOT) if HOTSPOT in profiles else None,
+                "wired": wired, "usb_boost": self.usb_boost(),
+                "settings": {k: settings[k] for k in ("hostname", "timezone", "locale", "country")}}
+
+    def import_system(self, system: dict):
+        """Put back what export_system took, but for the hotspot password, which is done first."""
+        def attempt(work):
+            try:
+                work()
+            except (NetError, OSError, KeyError, ValueError) as e:  # a part is better than nothing
+                log.warning("restoring a backup: %s", e)
+
+        for network in self.saved_networks():
+            attempt(lambda: self.forget_network(network["ssid"]))
+        for network in system["networks"]:  # each saved one comes after those before it
+            attempt(lambda: self.save_network(network["ssid"], network["password"],
+                                              network.get("hidden") is True))
+        current = self.settings()
+        for key in ("hostname", "timezone", "locale", "country"):
+            value = system["settings"].get(key)
+            if value and value != current.get(key):
+                attempt(lambda: self.set_setting(key, value))
+        if isinstance(system.get("usb_boost"), bool) and self.usb_boost() not in (None, system["usb_boost"]):
+            attempt(lambda: self.set_usb_boost(system["usb_boost"]))
+        if system.get("wired"):
+            attempt(lambda: self.set_wired(system["wired"]["method"], system["wired"]["values"]))
+
     # -- addresses -----------------------------------------------------
 
     def _interfaces(self) -> list:

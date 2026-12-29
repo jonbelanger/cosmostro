@@ -15,7 +15,7 @@ import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import access, diagnostics
+from . import access, backup, diagnostics
 from .devices import GUIDING_HOLDS
 from .health import Health, reset_usb
 from .indiproxy import client_allowed
@@ -32,6 +32,7 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"),
          "/devices.js": ("devices.js", "text/javascript; charset=utf-8"),
          "/focus.js": ("focus.js", "text/javascript; charset=utf-8"),
          "/site.js": ("site.js", "text/javascript; charset=utf-8"),
+         "/mount.js": ("mount.js", "text/javascript; charset=utf-8"),
          "/guide.js": ("guide.js", "text/javascript; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          "/logo.jpg": ("logo.jpg", "image/jpeg"),
@@ -44,7 +45,8 @@ SESSION_SECONDS = 12 * 3600
 MAX_BODY = 16 * 1024
 MAX_FRAME = 48 * 1024 * 1024  # one uploaded dark frame, base64
 # Allowed before the default passwords have been replaced.
-ALWAYS = {"/api/status", "/api/passwords", "/api/logout"}
+# Restoring a backup brings its passwords, so it is allowed too.
+ALWAYS = {"/api/status", "/api/passwords", "/api/logout", "/api/backup/restore"}
 
 
 class BadRequest(Exception):
@@ -102,6 +104,7 @@ class App:
         self.vendors = None  # camera makers' software
         self.site = None
         self.focus = None
+        self.mount = None
         self.health = Health()
         self.reset_usb = reset_usb
         self.failures = []  # (when, from where, was it local)
@@ -189,6 +192,8 @@ class App:
                 if device["name"] == holder:
                     device["use"] = "PHD2"
         found["mount"] = self.site.mount_reading() if self.site else None
+        if self.mount:
+            found["warnings"] = found["warnings"] + self.mount.warnings()
         return found
 
     def usb_budget(self) -> tuple:
@@ -270,7 +275,58 @@ class App:
                                "allowed": any(ipaddress.ip_address(address) in n for n in allowed)}
                               for network, address in found]}
 
+    # -- files to take away, and bring back ----------------------------
+
+    def guide_logs(self) -> tuple:
+        home = os.path.dirname(self.guider.config_path) or "."
+        return backup.guide_logs(home, self.site.offset_seconds())
+
+    def make_backup(self, current: str) -> bytes:
+        if not check_password(current, self.state["admin_hash"]):
+            raise BadRequest("The current password is wrong")
+        with self.state._lock:
+            state = dict(self.state.data)
+        return backup.make(state, self.backend.export_system(), self.guider.config_path)
+
+    def restore_backup(self, body: dict):
+        if not check_password(text(body, "current", 1, 128), self.state["admin_hash"]):
+            raise BadRequest("The current password is wrong")
+        try:
+            data = base64.b64decode(body["data"], validate=True)
+        except (KeyError, TypeError, ValueError):
+            raise BadRequest("That file could not be read")
+        state, system, files = backup.read(data, self.state.defaults)
+        # First the one thing that can fail and leave nothing changed.
+        if system.get("hotspot_password"):
+            self.backend.set_hotspot_password(system["hotspot_password"])
+        self.sessions.clear()
+        self.controller.post(lambda: self.finish_backup_restore(state, system, files))
+
+    def finish_backup_restore(self, state: dict, system: dict, files: dict):
+        """Each step on its own, then a restart, which makes everything read its settings again."""
+        def settings():
+            self.state.reset()
+            self.state.update(**state)
+
+        def networks():
+            self.backend.import_system(system)
+
+        def programs():
+            self.guider.restart("stop")  # it writes its settings back as it exits
+            backup.write_files(files, self.guider.config_path)
+
+        for step in (programs, networks, settings, self.backend.reboot):
+            try:
+                step()
+            except Exception:
+                log.exception("part of restoring a backup failed")
+
     def get(self, path: str) -> dict:
+        if path == "/api/mount":
+            return self.mount.status()
+        if path == "/api/guidelogs":
+            night, paths = self.guide_logs()
+            return {"night": night, "files": [os.path.basename(p) for p in paths]}
         if path == "/api/ssh":
             return {"enabled": self.backend.ssh_enabled()}
         if path == "/api/focus":
@@ -322,6 +378,20 @@ class App:
 
     def post(self, path: str, body: dict, token: str = "") -> dict:
         c, b = self.controller, self.backend
+        if path == "/api/backup/restore":
+            self.restore_backup(body)
+            return {"ok": True}
+        if path.startswith("/api/mount/"):
+            what = path[len("/api/mount/"):]
+            if what == "guard":
+                self.mount.set_guard(body)
+            elif what == "stop":
+                self.mount.stop()
+            elif what in ("park", "unpark", "flip"):
+                getattr(self.mount, what)(text(body, "mount", 0, 100))
+            else:
+                raise KeyError(path)
+            return {"ok": True}
         if path.startswith("/api/focus/"):
             what = path[len("/api/focus/"):]
             if what == "stop":
@@ -758,6 +828,8 @@ def make_handler(app: App):
                 self.reply(302, b"", "text/plain", [("Location", self.secure_address())])
             elif path == "/api/diagnostics":
                 self.diagnostics()
+            elif path == "/api/guidelogs.zip":
+                self.guide_logs()
             elif path in FILES:
                 name, content_type = FILES[path]
                 with open(os.path.join(STATIC, name), "rb") as f:
@@ -773,6 +845,18 @@ def make_handler(app: App):
             name = "%s-diagnostics-%s.txt.gz" % (app.backend.hostname(), time.strftime("%Y%m%d-%H%M"))
             self.reply(200, diagnostics.collect(app.state.data, app.health.report()), "application/gzip",
                        [("Content-Disposition", 'attachment; filename="%s"' % name)])
+
+        def attachment(self, data: bytes, content_type: str, name: str):
+            self.reply(200, data, content_type, [("Content-Disposition", 'attachment; filename="%s"' % name)])
+
+        def guide_logs(self):
+            if not app.logged_in(self.token()) or app.state.must_change_passwords:
+                return self.json(401, {"error": "Log in first"})
+            night, paths = app.guide_logs()
+            if not paths:
+                return self.json(404, {"error": "No guide logs yet"})
+            self.attachment(backup.zip_files(paths), "application/zip",
+                            "%s-guide-logs-%s.zip" % (app.backend.hostname(), night))
 
         def do_POST(self):
             if self.refused():
@@ -790,6 +874,8 @@ def make_handler(app: App):
                 limit = MAX_BODY
                 if self.path == "/api/guide/dark_file" and app.logged_in(self.token()):
                     limit = MAX_FRAME
+                if self.path == "/api/backup/restore" and app.logged_in(self.token()):
+                    limit = backup.MAX_UPLOAD * 4 // 3 + MAX_BODY
                 if not 0 <= length <= limit:
                     raise ValueError
                 body = json.loads(self.rfile.read(length) or b"{}")
@@ -836,6 +922,10 @@ def make_handler(app: App):
                     return self.json(403, {"error": "Change the default passwords first"})
                 if body is None:
                     return self.json(200, app.get(path))
+                if path == "/api/backup":  # a POST, so that the password is not in an address
+                    data = app.make_backup(text(body, "current", 1, 128))
+                    return self.attachment(data, "application/zip", "%s-backup-%s.zip"
+                                           % (app.backend.hostname(), time.strftime("%Y%m%d-%H%M")))
                 if path == "/api/logout":
                     app.sessions.pop(self.token(), None)
                     hardware = app.hardware(self.client_address[0])

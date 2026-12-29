@@ -508,7 +508,8 @@ class Camera(Driver):
             ra, dec = ("RA_PE", "DEC_PE") if name == "EQUATORIAL_PE" else ("RA", "DEC")
             if name in ("EQUATORIAL_PE", "EQUATORIAL_EOD_COORD") and ra in values and dec in values:
                 self.mount_at[name] = (values[ra], values[dec])
-                if name == "EQUATORIAL_EOD_COORD":
+                # A meridian flip passes by the pole: only a mount that has stopped there is aimed.
+                if name == "EQUATORIAL_EOD_COORD" and element.get("state") != "Busy":
                     self.aim()
             elif name == "TELESCOPE_PIER_SIDE":
                 for child in element:

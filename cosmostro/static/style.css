@@ -9,6 +9,9 @@ input[type=checkbox] { width: auto; }
 button { font: inherit; background: #411; color: #fbb; border: 1px solid #944; border-radius: 6px; padding: .55rem .9rem; margin: .25rem .25rem .25rem 0; }
 ul { list-style: none; padding: 0; }
 li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+/* Lists of sentences, unlike the rows above: as a flex row every word in bold becomes a column of its own. */
+ol.prose > li { display: list-item; }
+ol.playbook > li { display: block; }
 dt { color: #a55; }
 dd { margin: 0 0 .4rem; overflow-wrap: anywhere; }
 #message { color: #fb8; margin: .25rem 0; }
@@ -255,3 +258,14 @@ nav button { flex: 1 0 auto; padding-left: .1rem; padding-right: .1rem; font-siz
 #mount-events li { display: block; font-size: .85rem; }
 #mount-events .warn { color: #db3; }
 #restore-first summary { color: #c77; }
+
+/* Steps to work through in order, each with the buttons that belong to it. */
+.playbook { list-style: none; margin: .5rem 0 0; padding: 0; counter-reset: step; }
+.playbook > li { counter-increment: step; position: relative; padding: 0 0 1rem 2.6rem; }
+.playbook > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 1.8rem; height: 1.8rem;
+  border: 1px solid #944; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.playbook > li:not(:last-child)::after { content: ""; position: absolute; left: .9rem; top: 2rem; bottom: .2rem; border-left: 1px solid #411; }
+.playbook h3 { margin: 0; padding: .25rem 0 0; font-size: 1rem; }
+.playbook p { margin: .35rem 0 0; }
+.playbook .where { font-weight: 400; font-size: .85rem; color: #a55; }
+.playbook input, .playbook select { width: 100%; box-sizing: border-box; }

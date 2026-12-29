@@ -1,0 +1,14 @@
+diff --git a/indi-gphoto/gphoto_ccd.cpp b/indi-gphoto/gphoto_ccd.cpp
+--- a/indi-gphoto/gphoto_ccd.cpp
++++ b/indi-gphoto/gphoto_ccd.cpp
+@@ -1021,6 +1021,10 @@
+ {
+     if (isSimulation())
+         return true;
++    // End a running exposure while the camera is still open. Left marked as running, it is aborted
++    // by the first exposure after reconnecting, which then waits for an image that was never taken.
++    if (InExposure)
++        AbortExposure();
+     // Release the extended options while their widgets are still valid: gphoto_close() frees them,
+     // and updateProperties() would otherwise read the freed widgets in HideExtendedOptions().
+     HideExtendedOptions();

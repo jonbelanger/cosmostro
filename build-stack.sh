@@ -1,15 +1,16 @@
 #!/bin/sh
-# Make the bundle install.sh downloads: INDI, the ZWO and QHY drivers and PHD2, at the releases in
+# Make the bundle install.sh downloads: INDI, extra drivers (DSLR, EQMod and several camera makers') and PHD2, at the releases in
 # versions.env, with our patches. For whoever publishes a release; users do not need this.
 #
 #   ./build-stack.sh             for 64-bit Arm (Raspberry Pi), on any computer with Docker
-#   ARCH=amd64 ./build-stack.sh  for 64-bit Intel and AMD; also writes cosmostro/vendorfiles_amd64.py
+#   ARCH=amd64 ./build-stack.sh  for 64-bit Intel and AMD
+# Each also writes the list of camera makers' files: cosmostro/vendorfiles.py or vendorfiles_amd64.py.
 #
 # Writes to dist/:
 #   cosmostro-stack-N.tar.gz          the programs, their licenses and the list of OS packages they need
 #   cosmostro-stack-N-source.tar.gz   the source they were built from, patches applied
 # and records the bundle's checksum in versions.env.
-# QHY's and ZWO's libraries and firmware are left out of both: each appliance downloads them when asked.
+# The camera makers' libraries and firmware are left out of both: each appliance downloads them when asked.
 set -eu
 src="$(cd "$(dirname "$0")" && pwd)"
 . "$src/versions.env"
@@ -28,7 +29,8 @@ if [ "${1:-}" != --inside ]; then
     sed "s/^$checksum=.*/$checksum=$sum/" "$src/versions.env" > "$src/dist/versions.env.new"
     cat "$src/dist/versions.env.new" > "$src/versions.env"
     rm "$src/dist/versions.env.new"
-    if [ "$arch" = amd64 ]; then cp "$src/dist/vendorfiles_amd64.py" "$src/cosmostro/"; fi
+    case "$arch" in amd64) list=vendorfiles_amd64.py ;; *) list=vendorfiles.py ;; esac
+    cp "$src/dist/$list" "$src/cosmostro/"
     echo "dist/$name.tar.gz  $sum"
     echo "dist/$name-source.tar.gz"
     exit 0
@@ -40,7 +42,8 @@ apt-get update -q
 apt-get install -y -q ca-certificates git cmake build-essential pkg-config gettext zlib1g-dev \
     libev-dev libcfitsio-dev libnova-dev libusb-1.0-0-dev libcurl4-openssl-dev libgsl-dev libjpeg-dev \
     libfftw3-dev librtlsdr-dev libtheora-dev libogg-dev libeigen3-dev libopencv-dev \
-    libwxgtk3.2-dev wx-common libx11-dev libgtk-3-dev libudev-dev nlohmann-json3-dev fxload python3
+    libwxgtk3.2-dev wx-common libx11-dev libgtk-3-dev libudev-dev nlohmann-json3-dev fxload python3 \
+    libgphoto2-dev libraw-dev
 
 work=/var/tmp/cosmostro-build
 mkdir -p "$work"
@@ -61,7 +64,7 @@ build() {  # source-dir build-name [cmake options]
     dir="$1"; build_name="$2"; shift 2
     cmake -S "$dir" -B "$work/build-$build_name" -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_BUILD_TYPE=Release $relax "$@"
-    cmake --build "$work/build-$build_name" -j"$(nproc)"
+    cmake --build "$work/build-$build_name" -j"${JOBS:-$(nproc)}"  # set JOBS on a computer short of memory
     cmake --install "$work/build-$build_name"
 }
 
@@ -69,28 +72,29 @@ fetch indi https://github.com/indilib/indi.git "$INDI_TAG"
 build "$work/indi" indi
 fetch indi-3rdparty https://github.com/indilib/indi-3rdparty.git "$THIRDPARTY_TAG"
 third="$work/indi-3rdparty"
-build "$third/libasi" libasi    # needed to build against; not put in the bundle
-build "$third/indi-asi" indi-asi
-build "$third/libqhy" libqhy    # likewise
-build "$third/indi-qhy" indi-qhy
-if [ "$arch" = amd64 ]; then  # which of the makers' files a PC downloads
-    python3 "$src/make-vendor-list.py" "$third" "$work" "$THIRDPARTY_TAG" /out/vendorfiles_amd64.py
-fi
+# The camera makers' closed libraries: needed to build against, not put in the bundle.
+vendor_libs="libasi libqhy libplayerone libsvbony libsvbonycam libtoupcam libaltaircam libbressercam
+    libmallincam libmeadecam libnncam libogmacam libomegonprocam libstarshootg libtscam"
+drivers="indi-asi indi-qhy indi-playerone indi-svbony indi-toupbase indi-gphoto indi-eqmod"
+for lib in $vendor_libs; do build "$third/$lib" "$lib"; done
+for driver in $drivers; do build "$third/$driver" "$driver"; done
+case "$arch" in amd64) list=vendorfiles_amd64.py ;; *) list=vendorfiles.py ;; esac
+python3 "$src/make-vendor-list.py" "$third" "$work" "$THIRDPARTY_TAG" "/out/$list"  # what each unit downloads
 fetch phd2 https://github.com/OpenPHDGuiding/phd2.git "$PHD2_TAG"
 build "$work/phd2" phd2 -DUSE_SYSTEM_LIBINDI=ON -DOPENSOURCE_ONLY=ON
 
 cd "$work"
 # What to ship: everything installed, less the makers' own files, what only compiling needs and test programs.
-for f in build-indi build-indi-asi build-indi-qhy build-phd2; do
-    cat "$f/install_manifest.txt"; echo
-done | grep . | grep -vE '/include/|\.a$|/qhy_[a-z_]*(test|bench)$' | sort -u > installed
-cat build-libasi/install_manifest.txt build-libqhy/install_manifest.txt | sed '/^$/d' | sort -u > vendor
+for f in indi $drivers phd2; do
+    cat "build-$f/install_manifest.txt"; echo
+done | grep . | grep -vE '/include/|\.a$|/[a-z0-9_]*(_test|_bench)$' | sort -u > installed
+for f in $vendor_libs; do cat "build-$f/install_manifest.txt"; echo; done | sed '/^$/d' | sort -u > vendor
 comm -23 installed vendor > files
 
 # Licenses, what was built, and the patches: they travel with the programs.
 doc=/usr/share/doc/cosmostro-stack
 mkdir -p "$doc"
-for tree in indi indi-3rdparty indi-3rdparty/indi-asi indi-3rdparty/indi-qhy phd2; do
+for tree in indi indi-3rdparty $(for d in $drivers; do echo "indi-3rdparty/$d"; done) phd2; do
     mkdir -p "$doc/licences/$tree"
     find "$tree" -maxdepth 1 -type f \( -iname 'COPYING*' -o -iname 'LICENSE*' -o -iname 'COPYRIGHT*' \
         -o -iname 'AUTHORS*' \) -exec cp {} "$doc/licences/$tree/" \;
@@ -123,12 +127,12 @@ grep . packages | sort -u > "$doc/packages.txt"
 find "$doc" -type f >> files
 tar -czf "/out/$name.tar.gz" --owner=root --group=root -P --transform 's,^/,,' -T files
 
-# The source. Only the two driver folders of indi-3rdparty: the rest is not built, and the libraries
+# The source. Only the driver folders of indi-3rdparty: the rest is not built, and the libraries
 # beside them are the makers' closed files.
 mkdir -p source
 cp -r indi phd2 source/
 mkdir source/indi-3rdparty
-cp -r "$third/indi-asi" "$third/indi-qhy" "$third/cmake_modules" source/indi-3rdparty/
+for d in $drivers cmake_modules; do cp -r "$third/$d" source/indi-3rdparty/; done
 find "$third" -maxdepth 1 -type f -exec cp {} source/indi-3rdparty/ \;
 # PHD2's tree carries camera makers' closed libraries. We build without them and do not pass them on.
 find source \( -name '*.so' -o -name '*.so.*' -o -name '*.a' -o -name '*.dylib' -o -name '*.dll' \

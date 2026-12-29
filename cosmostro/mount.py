@@ -47,6 +47,7 @@ class MountControl:
         self.clients, self.client_grace = clients, CLIENT_GRACE
         self.seen_clients, self.seen_at = [], 0.0
         self.held_time = None  # a chosen park time that found a program connected
+        self.lost = lambda name: None  # told when a mount that was connected no longer is
 
     # -- what the mounts say --------------------------------------------
 
@@ -368,6 +369,7 @@ class MountControl:
         for name in list(self.watch):
             if name not in mounts:
                 del self.watch[name]
+                self.lost(name)
         for name, props in mounts.items():
             seen = self.reading(props)
             record = self.watch.setdefault(name, {})

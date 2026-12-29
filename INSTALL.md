@@ -5,7 +5,7 @@ Raspberry Pi and on a 64-bit Intel or AMD mini PC.
 
 ## The two packages
 
-INDI, the ZWO and QHY drivers and PHD2 come compiled, with [our patches](patches/README.md), as a
+INDI, its camera, DSLR and EQMod drivers and PHD2 come compiled, with [our patches](patches/README.md), as a
 package on this project's releases. There is one for each kind of processor. The installer picks
 and downloads the right one and checks it against `versions.env` before changing anything.
 
@@ -13,23 +13,27 @@ and downloads the right one and checks it against `versions.env` before changing
 |---|---|---|
 | For | Raspberry Pi | Intel and AMD mini PCs |
 | System | Raspberry Pi OS Lite (64-bit), Trixie | Debian Trixie, 64-bit |
-| Package | `cosmostro-stack-2.tar.gz` | `cosmostro-stack-2-amd64.tar.gz` |
-| Its source | `cosmostro-stack-2-source.tar.gz` | `cosmostro-stack-2-amd64-source.tar.gz` |
+| Package | `cosmostro-stack-3.tar.gz` | `cosmostro-stack-3-amd64.tar.gz` |
+| Its source | `cosmostro-stack-3-source.tar.gz` | `cosmostro-stack-3-amd64-source.tar.gz` |
 | Checksum in `versions.env` | `STACK_SHA256` | `STACK_SHA256_AMD64` |
 
-Both hold the same releases: INDI and its ZWO and QHY drivers v2.2.6.1, and PHD2 v2.6.14. Neither
+Both hold the same releases: INDI and its 3rd-party drivers v2.2.6.1, and PHD2 v2.6.14. The drivers
+are those for ZWO, QHY, Player One, SVBONY and ToupTek cameras, DSLRs and EQMod mounts. Neither
 holds the camera makers' own libraries and firmware: the page downloads those when you ask.
 
-`stack-2` adds INDI patch 0005: without it a driver could silently fail to start.
+`stack-3` adds the DSLR, EQMod, Player One, SVBONY and ToupTek drivers, and fixes to the DSLR driver
+(INDI 3rd-party patches 0003 to 0007).
 
 ### Notes on the arm64 package (Raspberry Pi)
 
 - On a Pi the installer also adds what the optional button and LED need, and `raspi-config`.
 - The Alpaca server's image code is compiled for the Pi during installation.
 - The USB power budget works on a Pi 4 and 5. The input voltage and the 1.6 A switch need a Pi 5.
-- **Tried:** built on a Pi 4. In a clean Trixie system on a Pi 4 its OS packages install, nothing is
-  missing but the camera makers' libraries, and `indiserver` received 5000 of 5000 back-to-back
-  commands. The installer has not been run with this package.
+- **Tried:** built on a Pi 4. In a clean Trixie container on a Pi 4 its OS packages install, nothing
+  is missing but the camera makers' libraries, `indiserver` received 5000 of 5000 back-to-back
+  commands, and each maker's download passed its checksums. The DSLR fixes were tried with one
+  camera, a Canon T2i. No Player One, SVBONY or ToupTek camera has been tried. The installer has not
+  been run with this package.
 
 ### Notes on the x86-64 package (mini PC)
 
@@ -41,9 +45,10 @@ holds the camera makers' own libraries and firmware: the page downloads those wh
   `interfaces.before-cosmostro`.
 - Without a Wi-Fi adapter there is no hotspot. There is no USB budget limit, current limit switch,
   input voltage or power warning: the page greys them out.
-- **Tried:** in a clean Trixie system its OS packages install, nothing is missing but the camera
-  makers' libraries, and `indiserver` received 5000 of 5000 back-to-back commands. The installer has
-  been run in a virtual machine with an earlier build, not on a physical mini PC.
+- **Tried:** in a clean Trixie container its OS packages install, nothing is missing but the camera
+  makers' libraries, `indiserver` received 5000 of 5000 back-to-back commands, and each maker's
+  download passed its checksums. No camera has been tried on x86-64. The installer has been run in a
+  virtual machine with an earlier build, not on a physical mini PC.
 
 ## You need
 
@@ -96,7 +101,7 @@ Nothing changes if the download is wrong. Then:
    **Without (a mini PC with no adapter):** open **https://cosmostro.local/** from the same network.
 2. Your browser warns about the certificate, because the appliance made its own: accept it.
 3. Log in as **`admin`** / **`admin`**. You must change the passwords before anything else.
-4. If you have a QHY or ZWO camera, give it internet once, then use **Devices → Camera software** to
+4. If you have a ZWO, QHY, Player One, SVBONY or ToupTek camera, give it internet once, then use **Devices → Camera software** to
    download the maker's files.
 5. Under **Devices**, add the drivers for your equipment and connect them.
 6. With your equipment plugged in, on a Pi look at **Status → USB ports**: it shows whether the
@@ -127,8 +132,8 @@ Your settings are kept.
 
 If you already have the file, for instance copied over from another computer:
 
-    sudo STACK_FILE=/path/to/cosmostro-stack-2.tar.gz ./install.sh US          # Raspberry Pi
-    sudo STACK_FILE=/path/to/cosmostro-stack-2-amd64.tar.gz ./install.sh US    # mini PC
+    sudo STACK_FILE=/path/to/cosmostro-stack-3.tar.gz ./install.sh US          # Raspberry Pi
+    sudo STACK_FILE=/path/to/cosmostro-stack-3-amd64.tar.gz ./install.sh US    # mini PC
 
 It must match the checksum in `versions.env`. The installer still needs internet for the OS
 packages.

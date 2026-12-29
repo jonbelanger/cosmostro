@@ -111,8 +111,11 @@ function drawMounts(data) {
     return node;
   }));
   $("#resend").hidden = !mounts.length;
-  chip("#chip-mount", level, !mounts.length ? "No mount" : level === "ok" ? "Mount ✓"
-    : level === "wait" ? "Mount …" : "Mount ✕");
+  // The tick means aligned too: both stars accepted on the Mount tab.
+  const align = data.alignment, waiting = level === "ok" && align && align.stars.length < align.needed;
+  chip("#chip-mount", waiting ? "wait" : level, !mounts.length ? "No mount"
+    : waiting ? `Align ${align.stars.length}/${align.needed}`
+    : level === "ok" ? "Mount ✓" : level === "wait" ? "Mount …" : "Mount ✕");
 }
 
 function drawSites(sites) {

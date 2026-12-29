@@ -24,6 +24,7 @@ greyed out on the page elsewhere.
 | Shared-memory image transfer to C++ programs on the appliance, such as PHD2 | 🔧 INDI 0004 | In the bundle |
 | Electrons per ADU and full well, ZWO cameras | 🔧 INDI 3rd-party 0001 | In the bundle |
 | Full well, QHY cameras 🧪 | 🔧 INDI 3rd-party 0002 | In the bundle |
+| First exposure with a DSLR, before its pixel size is known | 🔧 INDI 3rd-party 0003 | In the bundle |
 | Changing the guide camera of a profile on a PHD2 with no screen | 🔧 PHD2 0006 | In the bundle |
 | Guiding with a camera that sends compressed frames | 🔧 PHD2 0007, 0008 | In the bundle |
 | Calibration kept when the camera reconnects | 🔧 PHD2 0009 | In the bundle |
@@ -93,7 +94,9 @@ have been tried with INDI's Telescope Simulator only.
 - **Plate solving** (experimental, not yet tried on a sky or a real mount): solves a picture from the
   main camera with ASTAP, never blind, using your focal length and reducer or Barlow. **Centre star**
   puts a chosen star in the middle so you can press Align on a Celestron hand controller; **Sync here**
-  and **Check error** show whether syncs add up. The solver is downloaded on first use
+  and **Check error** show whether syncs add up. The solver is downloaded on first use.
+  The mount's tick at the top waits for two centred stars you confirmed with **I pressed Align**
+  (**Start over** clears them, as do a mount disconnect and a unit restart)
 - **Guide logs** (Guide tab, under Log): one button downloads the night's PHD2 guide logs, noon to noon, as a zip
 
 ## Equipment (INDI)
@@ -112,7 +115,19 @@ have been tried with INDI's Telescope Simulator only.
 - ZWO electrons per ADU and full well, as `CCD_GAIN_INFO` and the FITS `EGAIN` keyword
   🔧 **INDI** 3rd-party 0001. Full well is where the converter clips, not a measured well depth
 - QHY full well, where the camera's library has it 🔧 **INDI** 3rd-party 0002 🧪
-- QHY and ZWO libraries and firmware downloaded on request, checked before installing
+- **DSLRs** through libgphoto2, with no download. Tried on a Canon EOS 550D (T2i) only: exposures from
+  1/100 s to 90 s in FITS and native raw, abort, disconnect and unplugging. Plate solving, focusing
+  and guiding with its frames 🧪
+  - A first exposure without setting the pixel size 🔧 **INDI** 3rd-party 0003; set it afterwards
+  - A lost picture or a disconnect during an exposure does not freeze the camera 🛡️ INDI 3rd-party
+    0004, 0005
+  - Canon bulb exposures recorded at the length asked for 🛡️ INDI 3rd-party 0006
+  - A camera unplugged or switched off shows as disconnected; press Connect once it is back
+    🛡️ INDI 3rd-party 0007
+- **Sky-Watcher and EQMod mounts** (indi-eqmod), with no download 🧪
+- **ZWO, QHY, Player One, SVBONY and ToupTek** cameras (ToupTek's driver covers Altair, Bresser,
+  Mallincam, Meade, Ogma, Omegon, Orion StarShoot and others it makes): the maker's libraries and
+  firmware are downloaded on request and checked before installing. Player One, SVBONY and ToupTek 🧪
 - A camera PHD2 is using cannot be exposed, reconfigured or disconnected from the page 🧪
 - Warning when two programs seem to be taking exposures on one camera 🧪. INDI has no notion of
   who owns a device, so other INDI programs are warned about, not blocked

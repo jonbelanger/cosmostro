@@ -1,4 +1,4 @@
-"""QHY's and ZWO's own libraries and firmware are not shipped: each Pi downloads them when asked.
+"""The camera makers' own libraries and firmware are not shipped: each unit downloads them when asked.
 
 They come from the INDI project's public indi-3rdparty repository, at the release our camera drivers
 were built from, and nothing is installed unless every file is exactly the one expected.
@@ -26,7 +26,7 @@ SOURCE = "https://%s/indilib/indi-3rdparty/%s/" % (HOST, TAG)
 
 def download(path: str) -> bytes:
     with urllib.request.urlopen(SOURCE + urllib.parse.quote(path), timeout=60) as response:
-        return response.read(64 * 1024 * 1024)
+        return response.read(256 * 1024 * 1024)  # the largest library is 70 MB today
 
 
 def vendors_here(machine: str = "") -> dict:

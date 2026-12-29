@@ -15,12 +15,17 @@ real equipment.
 | 0004 | Local clients never used shared memory for images: the localhost test was always false |
 | 0005 | `indiserver` refused or silently lost FIFO commands sent back to back, so a driver could fail to start. Linux only |
 
-## INDI 3rd-party drivers (LGPL-2.1-or-later)
+## INDI 3rd-party drivers (LGPL-2.1-or-later; parts of the DSLR driver GPL-2.0-or-later)
 
-| Patch | Adds |
+| Patch | Fixes or adds |
 |---|---|
 | 0001 | ZWO: electrons per ADU and full well (`CCD_GAIN_INFO`), and the `EGAIN` FITS keyword. Unknown when binned or in RGB24/Y8. Full well is where the ADC clips, not a measured well depth. On colour cameras, set white balance to 50/50 or the values hold for green only |
 | 0002 | QHY: full well (`CCD_GAIN_INFO`), on cameras whose library has the curve. No electrons per ADU: the library does not say what an ADU is |
+| 0003 | DSLR: no exposure was possible until a pixel size was set, which could not be set before an exposure |
+| 0004 | DSLR: a picture that never arrived froze the driver for good, because the camera's own notices kept the wait alive |
+| 0005 | DSLR: disconnecting during an exposure left it marked as running, and the next connection waited for it |
+| 0006 | Canon bulb exposures closed about 20 to 50 ms early, so the raw file recorded a whole second less. Measured on an EOS 550D only |
+| 0007 | DSLR: a camera unplugged or switched off still showed as connected, and every exposure failed. Linux only |
 
 ## PHD2 (BSD-3-Clause)
 

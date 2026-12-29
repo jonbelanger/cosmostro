@@ -51,11 +51,20 @@ PASSES = ((10, []), (30, []), (10, ["-t", "0.01"]))
 LOWEST = 10               # degrees above the horizon a star must be to be sent to
 FARTHEST = 30             # degrees: a larger correction than this is not believed
 ATTEMPTS = 4
-# Practice indoors: the simulator camera's stars are invented, so no solver can place them. With
-# the simulator mount too, and never otherwise, the answer is made up: the mount "really" points
-# this far (RA hours, Dec degrees) from where it says.
-PRACTICE = ("Cosmostro CCD", "Telescope Simulator")
+# The unit cannot see the hand controller, and the mount only says whether it is aligned at all,
+# which a Quick Align already is. So a star counts when it was centred here and the owner then says
+# Align was pressed, until the mount is disconnected, the unit is power cycled or they start over.
+STARS_NEEDED = 2
+APART = 20             # degrees between the two: any closer and the second replaces the first
+TAKEN = 30             # arc minutes: after Align the mount should read this close to the picture
+# Practice, to try the steps indoors: with the simulator camera chosen, whose stars are invented so
+# that no solver can place them, the answer is made up. The mount "really" points this far (RA
+# hours, Dec degrees) from where it says, and is moved and synced by that answer as usual. As with a
+# real mount, a sync takes the error away where it was made: it grows back over PRACTICE_REACH.
+PRACTICE_REACH = 10.0  # degrees from the last sync at which the whole error is there again
+PRACTICE_CAMERA = "Cosmostro CCD"
 PRACTICE_ERROR = (0.08, 1.5)
+SIMULATOR_MOUNT = "Telescope Simulator"
 
 
 # -- where things are ---------------------------------------------------
@@ -170,7 +179,10 @@ class Solver:
         self.job = {"running": False, "done": 0, "total": 0, "error": "", "database": ""}
         self.lock = threading.Lock()
         self.busy, self.moving = False, False
-        self.doing, self.using = "", ""  # the job under way, and the mount it is on
+        self.practice_synced = None  # where the last practice sync was made, (RA hours, Dec)
+        self.centred = None  # a star centred and not yet accepted
+        mount.lost = self.lost
+        self.doing, self.using = "", ""  # the job under way or last done, and the mount it is on
 
     # -- the software ---------------------------------------------------
 
@@ -249,8 +261,73 @@ class Solver:
             return None
         return field_height(pixels, size, optics["focal"] * optics["factor"])
 
-    def practising(self, camera: str, mount: str) -> bool:
-        return camera.startswith(PRACTICE[0]) and mount == PRACTICE[1]
+    def practising(self, camera: str) -> bool:
+        return camera.startswith(PRACTICE_CAMERA)
+
+    # -- which stars the hand controller has ------------------------------
+
+    def _boot(self) -> str:
+        return self.mount.site.backend.boot_id()
+
+    def accepted(self) -> list:
+        """The stars accepted since this power-on, on the mount that is connected."""
+        saved = self.state["alignment"]
+        if not saved or saved["boot"] != self._boot() or saved["mount"] not in self.mount.mounts():
+            return []
+        return saved["stars"]
+
+    def alignment(self) -> dict:
+        return {"stars": [s["name"] for s in self.accepted()], "needed": STARS_NEEDED,
+                "centred": self.centred["name"] if self.centred else ""}
+
+    def forget(self):
+        self.centred = None
+        self.state.update(alignment=None)
+
+    def lost(self, mount: str):
+        """It may come back having been switched off, with nothing of its alignment."""
+        if self.centred and self.centred["mount"] == mount:
+            self.centred = None
+        if (self.state["alignment"] or {}).get("mount") == mount:
+            self.forget()
+
+    def _count(self, star: dict) -> str:
+        """Add the accepted star, and say how far the alignment has got."""
+        kept = self.accepted() if (self.state["alignment"] or {}).get("mount") == star["mount"] else []
+        near = [s for s in kept if s["name"] == star["name"]
+                or separation((s["ra"], s["dec"]), (star["ra"], star["dec"])) < APART]
+        stars = [s for s in kept if s not in near] + [{k: star[k] for k in ("name", "ra", "dec")}]
+        self.state.update(alignment={"boot": self._boot(), "mount": star["mount"],
+                                     "stars": stars[-STARS_NEEDED:]})
+        if len(stars) >= STARS_NEEDED:
+            return "%s accepted. Both stars are done." % star["name"]
+        if near and near[0]["name"] != star["name"]:
+            return "%s is too close to %s, so it replaces it. Choose a star well away." % (star["name"],
+                                                                                          near[0]["name"])
+        return "%s accepted: 1 of %d. Now one well away from it." % (star["name"], STARS_NEEDED)
+
+    def accept(self, camera: str):
+        """The owner says they pressed Align on the star just centred."""
+        star = self.centred
+        if not star:
+            raise NetError("Centre a star first")
+        name, props = self.mount._one(star["mount"])
+        if self.practising(camera) and name == SIMULATOR_MOUNT:  # no hand controller: sync stands in
+            def work(mount, generation):
+                self.mount.sync(mount, star["ra"], star["dec"], generation)
+                self.practice_synced = (star["ra"], star["dec"])
+                self.centred = None
+                self.say(self._count(star))
+            self._start(work, "accept", name)
+            return
+        off = separation((star["ra"], star["dec"]), self._reported(name)) * 60
+        self.centred, self.doing = None, "accept"
+        words = self._count(star)
+        if off > TAKEN:
+            self.say("%s But the mount reads %.0f′ from where the picture put it: if Align did not go "
+                     "through, press Start over." % (words, off), True)
+        else:
+            self.say(words)
 
     # -- solving ----------------------------------------------------------
 
@@ -272,9 +349,11 @@ class Solver:
         self._check(generation)
         self.say("Taking a picture")
         self.focus.expose(camera, seconds, measured=False)
-        if self.practising(camera, self.using):
+        if self.practising(camera):
             ra, dec = self._reported(self.using)
-            return (ra + PRACTICE_ERROR[0]) % 24, max(-90, min(90, dec + PRACTICE_ERROR[1]))
+            share = 1.0 if self.practice_synced is None \
+                else min(1.0, separation((ra, dec), self.practice_synced) / PRACTICE_REACH)
+            return (ra + PRACTICE_ERROR[0] * share) % 24, max(-90, min(90, dec + PRACTICE_ERROR[1] * share))
         width, height, rows, colour = self.focus.frame
         indi = self.focus._client()
         size = indi.value(camera, "CCD_INFO", "CCD_PIXEL_SIZE_Y", 0) \
@@ -395,6 +474,7 @@ class Solver:
             raise NetError("%s is too low: %.0f° above the horizon" % (star, height))
 
         def work(name, generation):
+            self.centred = None
             fov = self.camera_field(camera) or 1.0
             close = max(1.0, fov * 60 * 0.03)  # arc minutes: 3% of the picture
             for attempt in range(ATTEMPTS):
@@ -403,12 +483,14 @@ class Solver:
                 apart = separation(solved, target) * 60
                 self._record("centre", solved, target, star)  # how far the picture is from the star
                 if apart <= close:
+                    self.centred = {"name": star, "mount": name, "ra": solved[0], "dec": solved[1]}
                     self.say("%s is centred, %.1f′ from the middle. Press Align on the hand controller."
                              % (star, apart))
                     return
                 if attempt == ATTEMPTS - 1:
                     raise NetError("Still %.1f′ from %s after %d moves" % (apart, star, attempt))
-                if apart > FARTHEST * 60 and not self.practising(camera, name):
+                # The simulator mount has no hand controller to slew it near the star first.
+                if apart > FARTHEST * 60 and not (self.practising(camera) and name == SIMULATOR_MOUNT):
                     raise NetError("The picture is %.0f° from %s, so the mount was not moved"
                                    % (apart / 60, star))
                 self.say("%.1f′ from %s: moving" % (apart, star))
@@ -426,6 +508,8 @@ class Solver:
             solved = self.solve(camera, seconds, self._hint(name, star), generation)
             entry = self._record("sync", solved, self._reported(name), star)
             self.mount.sync(name, solved[0], solved[1], generation)
+            if self.practising(camera):
+                self.practice_synced = solved
             self.say("Synced. The mount was %.1f′ off." % entry["error"])
         self._start(work, "sync")
 
@@ -469,10 +553,12 @@ class Solver:
         cameras = []
         for name in self.focus.equipment()["cameras"]:
             entry = {"name": name, "field": self.camera_field(name), "database": None, "problem": "",
-                     "practice": any(self.practising(name, mount) for mount in self.mount.mounts())}
+                     "missing": False,  # its database has to be downloaded
+                     "practice": self.practising(name)}
             if entry["field"]:
                 try:
                     entry["database"] = database_for(entry["field"], installed)
+                    entry["missing"] = entry["database"] not in installed
                 except NetError as e:
                     entry["problem"] = str(e)
             cameras.append(entry)
@@ -485,4 +571,5 @@ class Solver:
         return {"telescope": self.telescope(), "cameras": cameras, "optics": self.optics(), "installed": installed, "sizes": sizes,
                 "download": dict(self.job), "stars": stars, "busy": self.busy,
                 "doing": self.doing if self.busy else "", "moving": self.moving,
-                "message": self.message, "bad": self.bad, "points": list(self.points)}
+                "job": self.doing, "message": self.message, "bad": self.bad, "points": list(self.points),
+                "alignment": self.alignment()}

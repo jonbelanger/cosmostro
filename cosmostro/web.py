@@ -351,7 +351,10 @@ class App:
         if path == "/api/status":
             return self.status()
         if path == "/api/site":
-            return self.site.summary()
+            found = self.site.summary()
+            if self.solver:  # for the mount's tick at the top
+                found["alignment"] = self.solver.alignment()
+            return found
         if path == "/api/networks":
             return {"saved": self.backend.saved_networks(), "nearby": self.controller.scan_cache}
         if path == "/api/settings":
@@ -384,6 +387,10 @@ class App:
         what = path[len("/api/solve/"):]
         if what == "stop":
             self.solver.stop()
+        elif what == "accept":
+            self.solver.accept(text(body, "camera", 1, 100))
+        elif what == "forget":
+            self.solver.forget()
         elif what == "optics":
             self.solver.set_optics(number(body, "focal", 30, 20000), number(body, "factor", 0.1, 10))
         elif what == "install":

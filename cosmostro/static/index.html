@@ -137,38 +137,73 @@
       <p class="hint">KStars can send the laptop's own time and location to the mount. Set KStars to take them from the mount instead.</p>
     </div>
     <div class="panel" id="solve">
-      <h2>Plate solve <span class="badge">Experimental</span></h2>
-      <p>Focus first, on the Focus tab, on a rich star field with no cloud.</p>
-      <dl class="facts">
-        <dt>Telescope</dt><dd id="solve-telescope">–</dd>
-        <dt>Last solve</dt><dd id="solve-solved">–</dd>
-      </dl>
-      <label>Telescope focal length (mm) <input type="number" id="optics-focal" min="30" max="20000" inputmode="decimal"></label>
-      <label>Reducer or Barlow (×, 1 if none) <input type="number" id="optics-factor" min="0.1" max="10" step="0.01" inputmode="decimal"></label>
-      <label>Main camera <select id="solve-camera"></select></label>
-      <label>Exposure (seconds) <input type="number" id="solve-seconds" min="0.01" max="60" step="0.5" value="4" inputmode="decimal"></label>
-      <p id="solve-field" role="status"></p>
-      <button type="button" id="solve-install" class="wide-button" hidden></button>
-      <label>Star you slewed to <select id="solve-star"></select></label>
-      <div class="profile-buttons">
-        <button type="button" id="solve-centre">Centre star</button>
-        <button type="button" id="solve-sync">Sync here</button>
-        <button type="button" id="solve-check">Check error</button>
-      </div>
-      <button type="button" id="solve-stop" class="danger">Stop solving</button>
-      <p id="solve-message" role="status"></p>
+      <h2>Align with plate solving <span class="badge">Experimental</span></h2>
+      <p>Follow the steps in order. The unit takes pictures with the main camera and centres each star for you.</p>
+      <ol class="playbook">
+        <li>
+          <h3>Set up the solver</h3>
+          <label>Telescope focal length (mm) <input type="number" id="optics-focal" min="30" max="20000" inputmode="decimal"></label>
+          <label>Reducer or Barlow (×, 1 if none) <input type="number" id="optics-factor" min="0.1" max="10" step="0.01" inputmode="decimal"></label>
+          <label>Main camera <select id="solve-camera"></select></label>
+          <label>Exposure (seconds) <input type="number" id="solve-seconds" min="0.01" max="60" step="0.5" value="4" inputmode="decimal"></label>
+          <p id="solve-field" role="status"></p>
+          <button type="button" id="solve-install" class="wide-button" hidden></button>
+        </li>
+        <li>
+          <h3>Focus</h3>
+          <p>Focus on the Focus tab, on a rich star field with no cloud.</p>
+        </li>
+        <li>
+          <h3>Quick Align <span class="where">on the hand controller</span></h3>
+          <p>Set the index marks and a rough polar alignment, then choose Quick Align.</p>
+        </li>
+        <li>
+          <h3>Slew to a bright star <span class="where">on the hand controller</span></h3>
+          <p>Pick a star and slew to it.</p>
+        </li>
+        <li>
+          <h3>Centre the star <span class="where">here</span></h3>
+          <p>The unit cannot see which star you picked on the hand controller, so choose the same one here.</p>
+          <label>Star you slewed to <select id="solve-star"></select></label>
+          <button type="button" id="solve-centre" class="wide-button">Centre star</button>
+          <button type="button" id="solve-stop" class="wide-button danger">Stop solving</button>
+          <p id="solve-message" role="status"></p>
+          <dl class="facts">
+            <dt>Telescope</dt><dd id="solve-telescope">–</dd>
+            <dt>Last solve</dt><dd id="solve-solved">–</dd>
+          </dl>
+        </li>
+        <li>
+          <h3>Accept it <span class="where">on the hand controller</span></h3>
+          <p>Press Align and choose which alignment star to replace. Then tell the unit, which cannot see the hand controller.</p>
+          <p id="accept-practice" class="hint" hidden>Practice: there is no hand controller, so the button syncs the simulator mount instead.</p>
+          <button type="button" id="solve-accept" class="wide-button">I pressed Align</button>
+          <p id="accept-message" role="status"></p>
+        </li>
+        <li>
+          <h3>Second star</h3>
+          <p>Repeat steps 4 to 6 with a star well away from the first.</p>
+          <p id="align-state" role="status"></p>
+          <button type="button" id="solve-forget" class="wide-button">Start over</button>
+          <p class="hint">Press Start over if you switch the mount off or align it again: the unit cannot tell. It starts over by itself if you disconnect the mount or restart the unit.</p>
+        </li>
+      </ol>
+    </div>
+    <div class="panel" id="solve-syncs">
+      <h2>Check the alignment <span class="badge">Optional</span></h2>
+      <p><strong>Check error</strong> takes a picture and says how far off the mount is here.</p>
+      <button type="button" id="solve-check" class="wide-button">Check error</button>
+      <p>To see whether syncs add up:</p>
+      <ol class="prose">
+        <li>Press <strong>Sync here</strong>.</li>
+        <li>Slew far away, then press <strong>Sync here</strong> again.</li>
+        <li>In the list below, press <strong>Go back</strong> on the older <em>Synced</em> line (the lower one).</li>
+        <li>The telescope returns there and says how far off it is. A small number means the first sync was kept.</li>
+      </ol>
+      <button type="button" id="solve-sync" class="wide-button">Sync here</button>
+      <button type="button" id="sync-stop" class="wide-button danger">Stop solving</button>
+      <p id="sync-message" role="status"></p>
       <ul id="solve-points"></ul>
-      <details>
-        <summary>Aligning with the hand controller</summary>
-        <ol>
-          <li>Index marks, rough polar alignment, then Quick Align on the hand controller.</li>
-          <li>On the hand controller, pick a bright star and slew to it.</li>
-          <li>Here, choose the same star and press Centre star.</li>
-          <li>On the hand controller, press Align and choose which alignment star to replace.</li>
-          <li>Do the same with a second star, well away from the first.</li>
-        </ol>
-        <p>To see whether syncs add up: Sync here, slew far away, Sync here again, then press Go back on the first one.</p>
-      </details>
     </div>
     <div class="panel">
       <h2>Park by itself</h2>
@@ -248,7 +283,7 @@
     </div>
     <div class="panel">
       <h2>Camera software</h2>
-      <p>QHY and ZWO cameras need their maker's own software, which is downloaded on first use. It is theirs, under their terms.</p>
+      <p>Cameras from these makers need the maker's own software, which is downloaded on first use. It is theirs, under their terms. ToupTek also covers Altair, Bresser, Mallincam, Meade, Ogma, Omegon, Orion StarShoot and others it makes. Canon and other DSLRs and EQMod mounts need no download.</p>
       <div id="vendors"></div>
       <p id="vendor-note" class="hint" role="status"></p>
     </div>

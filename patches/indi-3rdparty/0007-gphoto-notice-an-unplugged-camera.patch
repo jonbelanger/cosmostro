@@ -1,0 +1,64 @@
+diff --git a/indi-gphoto/gphoto_ccd.cpp b/indi-gphoto/gphoto_ccd.cpp
+--- a/indi-gphoto/gphoto_ccd.cpp
++++ b/indi-gphoto/gphoto_ccd.cpp
+@@ -1225,6 +1225,19 @@
+ void GPhotoCCD::UpdateExtendedOptions(void * p)
+ {
+     GPhotoCCD * cam = static_cast<GPhotoCCD *>(p);
++    // Unplugged or switched off: say so, or it goes on looking connected and every exposure fails.
++    if (gphoto_is_unplugged(cam->gphotodrv))
++    {
++        const bool exposing = cam->InExposure;
++        DEBUGDEVICE(cam->getDeviceName(), INDI::Logger::DBG_ERROR,
++                    "The camera was unplugged or switched off. Connect again once it is back.");
++        cam->Disconnect();
++        cam->setConnected(false, IPS_ALERT);
++        cam->updateProperties();
++        if (exposing)
++            cam->PrimaryCCD.setExposureFailed();
++        return;
++    }
+     cam->UpdateExtendedOptions();
+ }
+ 
+diff --git a/indi-gphoto/gphoto_driver.cpp b/indi-gphoto/gphoto_driver.cpp
+--- a/indi-gphoto/gphoto_driver.cpp
++++ b/indi-gphoto/gphoto_driver.cpp
+@@ -2530,6 +2530,26 @@
+     return rc;
+ }
+ 
++// libgphoto2 does not say that a camera has gone until something is asked of it, and then only with an
++// unspecified error. The USB device node it was opened on disappears when the cable or the power does.
++bool gphoto_is_unplugged(gphoto_driver *gphoto)
++{
++#ifdef __linux__
++    GPPortInfo info;
++    char *path = nullptr;
++    int bus = 0, dev = 0;
++    if (gp_camera_get_port_info(gphoto->camera, &info) != GP_OK || gp_port_info_get_path(info, &path) != GP_OK ||
++            path == nullptr || sscanf(path, "usb:%d,%d", &bus, &dev) != 2)
++        return false;
++    char node[64];
++    snprintf(node, sizeof(node), "/dev/bus/usb/%03d/%03d", bus, dev);
++    return access(node, F_OK) != 0 && errno == ENOENT;
++#else
++    INDI_UNUSED(gphoto);
++    return false;
++#endif
++}
++
+ const char *gphoto_get_manufacturer(gphoto_driver *gphoto)
+ {
+     return gphoto->manufacturer;
+diff --git a/indi-gphoto/gphoto_driver.h b/indi-gphoto/gphoto_driver.h
+--- a/indi-gphoto/gphoto_driver.h
++++ b/indi-gphoto/gphoto_driver.h
+@@ -119,6 +119,7 @@
+ void gphoto_set_debug(const char *name);
+ int gphoto_mirrorlock(gphoto_driver *gphoto, int msec);
+ const char *gphoto_get_manufacturer(gphoto_driver *gphoto);
++bool gphoto_is_unplugged(gphoto_driver *gphoto);
+ const char *gphoto_get_model(gphoto_driver *gphoto);
+ int gphoto_handle_sdcard_image(gphoto_driver *gphoto, CameraImageHandling handling);
+ bool gphoto_supports_temperature(gphoto_driver *gphoto);

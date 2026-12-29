@@ -1,0 +1,22 @@
+diff --git a/indi-gphoto/gphoto_ccd.cpp b/indi-gphoto/gphoto_ccd.cpp
+index 5368abe..ac2d331 100644
+--- a/indi-gphoto/gphoto_ccd.cpp
++++ b/indi-gphoto/gphoto_ccd.cpp
+@@ -1036,13 +1036,11 @@ bool GPhotoCCD::Disconnect()
+ ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+ bool GPhotoCCD::StartExposure(float duration)
+ {
++    // No camera says how large its pixels are. Refusing to expose until told left no way in: the
++    // width and height in CCD_INFO are only learnt from a frame, and while they are 0, below their
++    // minimum, a client cannot set the pixel size either.
+     if (PrimaryCCD.getPixelSizeX() == 0.0)
+-    {
+-        LOG_INFO("Please update the CCD Information in the Image Info section before "
+-                 "proceeding. The camera resolution shall be updated after the first exposure "
+-                 "is complete.");
+-        return false;
+-    }
++        LOG_WARN("Pixel size is not set: enter it in Image Info once the first exposure has filled in the resolution.");
+ 
+     if (InExposure)
+     {

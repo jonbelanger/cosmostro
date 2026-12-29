@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Write cosmostro/vendorfiles.py: which files of QHY's and ZWO's software a Pi downloads.
+"""Write cosmostro/vendorfiles.py: which files of the camera makers' software a unit downloads.
 
-Run after building libqhy and libasi, when THIRDPARTY_TAG changes:
-    make-vendor-list.py SOURCE_OF_indi-3rdparty FOLDER_WITH_build-libqhy_AND_build-libasi TAG
+build-stack.sh runs it after building the makers' libraries:
+    make-vendor-list.py SOURCE_OF_indi-3rdparty FOLDER_WITH_THE_build-lib*_FOLDERS TAG [OUT]
 """
 
 import hashlib
@@ -10,7 +10,16 @@ import os
 import pprint
 import sys
 
-VENDORS = {"qhy": ("libqhy", "QHY"), "zwo": ("libasi", "ZWO")}
+# one button on the page each: (the folders of indi-3rdparty it takes, its name)
+VENDORS = {
+    "qhy": (["libqhy"], "QHY"),
+    "zwo": (["libasi"], "ZWO"),
+    "playerone": (["libplayerone"], "Player One"),
+    "svbony": (["libsvbony", "libsvbonycam"], "SVBONY"),
+    # ToupTek's own name and the brands it makes cameras for
+    "touptek": (["libtoupcam", "libaltaircam", "libbressercam", "libmallincam", "libmeadecam",
+                 "libnncam", "libogmacam", "libomegonprocam", "libstarshootg", "libtscam"], "ToupTek"),
+}
 # Rewritten at build time by libqhy's CMakeLists.
 REWRITES = {"85-qhyccd.rules": ("/lib/firmware/qhy", "/usr/lib/firmware/qhy")}
 
@@ -26,30 +35,31 @@ def read(path: str) -> bytes:
 
 def main(source: str, builds: str, tag: str, out: str = ""):
     listing = {}
-    for key, (folder, label) in VENDORS.items():
-        sources = {}
-        for where, _, names in os.walk(os.path.join(source, folder)):
-            for name in names:
-                path = os.path.join(where, name)
-                if not os.path.islink(path):
-                    sources.setdefault(sha(read(path)), os.path.relpath(path, source))
+    for key, (folders, label) in VENDORS.items():
         files, links = [], []
-        for dest in filter(None, read(os.path.join(builds, "build-" + folder, "install_manifest.txt"))
-                           .decode().splitlines()):
-            if "/include/" in dest:
-                continue  # headers are only for building
-            if os.path.islink(dest):
-                links.append((dest, os.readlink(dest)))
-                continue
-            name = os.path.basename(dest)
-            if name in REWRITES:
-                original = "%s/%s" % (folder, name)
-                data = read(os.path.join(source, original))
-                assert data.replace(*[v.encode() for v in REWRITES[name]]) == read(dest), dest
-                files.append((original, dest, sha(data), REWRITES[name]))
-            else:
-                digest = sha(read(dest))
-                files.append((sources[digest], dest, digest, None))  # KeyError: not from the source
+        for folder in folders:
+            sources = {}
+            for where, _, names in os.walk(os.path.join(source, folder)):
+                for name in names:
+                    path = os.path.join(where, name)
+                    if not os.path.islink(path):
+                        sources.setdefault(sha(read(path)), os.path.relpath(path, source))
+            for dest in filter(None, read(os.path.join(builds, "build-" + folder, "install_manifest.txt"))
+                               .decode().splitlines()):
+                if "/include/" in dest:
+                    continue  # headers are only for building
+                if os.path.islink(dest):
+                    links.append((dest, os.readlink(dest)))
+                    continue
+                name = os.path.basename(dest)
+                if name in REWRITES:
+                    original = "%s/%s" % (folder, name)
+                    data = read(os.path.join(source, original))
+                    assert data.replace(*[v.encode() for v in REWRITES[name]]) == read(dest), dest
+                    files.append((original, dest, sha(data), REWRITES[name]))
+                else:
+                    digest = sha(read(dest))
+                    files.append((sources[digest], dest, digest, None))  # KeyError: not from the source
         listing[key] = {"label": label, "files": sorted(files, key=lambda f: f[1]), "links": sorted(links)}
     out = out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "cosmostro", "vendorfiles.py")
     with open(out, "w") as f:

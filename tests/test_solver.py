@@ -1,5 +1,6 @@
 """Plate solving: the field of view, the download, and moving or syncing the mount by what was seen."""
 
+import re
 import hashlib
 import io
 import os
@@ -104,6 +105,64 @@ class SolverTests(MountTests):
         self.assertEqual("10", first[first.index("-r") + 1])  # never the whole sky
         self.assertEqual("d20", first[first.index("-D") + 1])
 
+    def centred(self, name):
+        self.solutions = [self.seen(*self.solver.star(name))]
+        self.solver.centre(CAMERA, 0.01, name)
+        self.done()
+
+    def two_stars(self):
+        """Two stars that are up, far apart."""
+        up = [n for n, *_ in STARS if self.solver._altitude(self.solver.star(n)) > 30]
+        second = next(n for n in up if s.separation(self.solver.star(up[0]), self.solver.star(n)) > s.APART)
+        return up[0], second
+
+    def test_the_mount_counts_as_aligned_after_two_accepted_stars(self):
+        first, second = self.two_stars()
+        with self.assertRaisesRegex(NetError, "Centre a star"):
+            self.solver.accept(CAMERA)
+        self.centred(first)
+        self.assertEqual([], self.solver.alignment()["stars"])  # centring alone is not Align
+        self.solver.accept(CAMERA)
+        self.assertEqual([first], self.solver.alignment()["stars"])
+        self.assertIn("did not go through", self.solver.message)  # this mount's reading did not change
+        self.centred(first)
+        self.solver.accept(CAMERA)
+        self.assertEqual([first], self.solver.alignment()["stars"])  # the same star twice is one
+        self.centred(second)
+        self.solver.accept(CAMERA)
+        self.assertEqual([first, second], self.solver.alignment()["stars"])
+        again = s.Solver(self.solver.folder, self.state, self.mount, self.focus)
+        self.assertEqual([first, second], again.alignment()["stars"])  # kept when the program restarts
+        self.site.backend.boot_id = lambda: "another power-on"
+        self.assertEqual([], again.alignment()["stars"])
+
+    def test_alignment_is_forgotten_with_the_mount_or_on_request(self):
+        first, _ = self.two_stars()
+        self.centred(first)
+        self.solver.accept(CAMERA)
+        self.solver.forget()
+        self.assertEqual([], self.solver.alignment()["stars"])
+        self.centred(first)
+        self.solver.accept(CAMERA)
+        self.mount.tick()
+        self.d.connected_at.pop(SCOPE)
+        self.mount.tick()
+        self.assertIsNone(self.state["alignment"])
+
+    def test_in_practice_accepting_a_star_syncs_the_simulator(self):
+        for key, value in (("PRACTICE_CAMERA", CAMERA), ("SIMULATOR_MOUNT", SCOPE)):
+            self.addCleanup(setattr, s, key, getattr(s, key))
+            setattr(s, key, value)
+        first, _ = self.two_stars()
+        self.solver.centre(CAMERA, 0.01, first)
+        self.done()
+        self.solver.accept(CAMERA)
+        self.done()
+        self.assertEqual([first], self.solver.alignment()["stars"], self.solver.message)
+        self.solver.check(CAMERA, 0.01)
+        self.done()
+        self.assertLess(self.solver.points[-1]["error"], 1)
+
     def test_a_wild_answer_does_not_move_the_mount(self):
         name = self.star_up()
         star = self.solver.star(name)
@@ -126,18 +185,52 @@ class SolverTests(MountTests):
         self.assertEqual({"name": SCOPE, "ra": 5.6, "dec": -5.0},
                          {k: round(v, 3) if k != "name" else v for k, v in self.solver.status()["telescope"].items()})
 
-    def test_practice_only_with_both_simulators(self):
-        self.assertFalse(self.solver.practising(CAMERA, SCOPE))
-        self.assertFalse(self.solver.practising("Cosmostro CCD Simulator", "Celestron GPS"))
-        saved = s.PRACTICE
-        self.addCleanup(lambda: setattr(s, "PRACTICE", saved))
-        s.PRACTICE = (CAMERA, SCOPE)
-        name = self.star_up()
-        self.solver.centre(CAMERA, 0.01, name)  # from wherever the mount is
+    def test_practice_is_only_the_simulator_camera(self):
+        self.assertTrue(self.solver.practising("Cosmostro CCD Simulator"))
+        self.assertFalse(self.solver.practising(CAMERA))
+        saved = s.PRACTICE_CAMERA
+        self.addCleanup(lambda: setattr(s, "PRACTICE_CAMERA", saved))
+        s.PRACTICE_CAMERA = CAMERA
+        saved_mount = s.SIMULATOR_MOUNT
+        self.addCleanup(lambda: setattr(s, "SIMULATOR_MOUNT", saved_mount))
+        s.SIMULATOR_MOUNT = "another"  # as a real mount
+        here = self.solver.telescope()
+        name = next(n for n, *_ in STARS if (self.solver._altitude(self.solver.star(n)) or 90) >= s.LOWEST
+                    and s.separation((here["ra"], here["dec"]), self.solver.star(n)) > s.FARTHEST + 10)
+        self.solver.centre(CAMERA, 0.01, name)  # far from the star: any mount but the simulator stays
+        self.done()
+        self.assertIn("not moved", self.solver.message)
+        self.assertEqual([], self.commands)  # the solver is not run
+        s.SIMULATOR_MOUNT = SCOPE
+        self.solver.centre(CAMERA, 0.01, name)
         self.done()
         self.assertIn("Press Align", self.solver.message)
-        self.assertEqual([], self.commands)  # the solver was never run
         self.assertEqual(1, len(self.writes("EQUATORIAL_EOD_COORD")))
+
+    def test_a_practice_sync_takes_the_made_up_error_away_there(self):
+        saved = s.PRACTICE_CAMERA
+        self.addCleanup(lambda: setattr(s, "PRACTICE_CAMERA", saved))
+        s.PRACTICE_CAMERA = CAMERA
+
+        def checked():
+            self.solver.check(CAMERA, 0.01)
+            self.done()
+            return self.solver.points[-1]["error"]
+        self.assertGreater(checked(), 30)
+        self.solver.sync_here(CAMERA, 0.01)
+        self.done()
+        self.assertEqual("Synced", self.solver.message[:6], self.solver.message)
+        self.assertLess(checked(), 1)
+
+    def test_a_longer_focal_length_asks_for_finer_star_data(self):
+        self.solver.focus.expose(CAMERA, 0.01, measured=False)  # the camera has said its size
+
+        def camera():
+            return next(c for c in self.solver.status()["cameras"] if c["name"] == CAMERA)
+        field = camera()["field"] * 300  # degrees times mm
+        for height, database, missing in ((0.45, "d20", False), (0.25, "d50", True), (1.0, "d20", False)):
+            self.solver.set_optics(field / height, 1.0)
+            self.assertEqual((database, missing), (camera()["database"], camera()["missing"]))
 
     def test_no_solution_no_movement(self):
         self.solver.check(CAMERA, 0.01)
@@ -194,3 +287,16 @@ for name in [n for n in dir(MountTests) if n.startswith("test_")]:
     if name not in SolverTests.__dict__:
         setattr(SolverTests, name, None)
 del MountTests
+
+
+class PageScriptTests(unittest.TestCase):
+    def test_no_name_is_defined_in_two_scripts(self):
+        """The page's scripts share one namespace: a second definition silently replaces the first."""
+        static = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cosmostro", "static")
+        found = {}
+        for name in sorted(os.listdir(static)):
+            if name.endswith(".js"):
+                with open(os.path.join(static, name), encoding="utf-8") as f:
+                    for word in re.findall(r"^(?:async )?(?:function|const|let|class) (\w+)", f.read(), re.M):
+                        found.setdefault(word, []).append(name)
+        self.assertEqual({}, {word: where for word, where in found.items() if len(where) > 1})

@@ -1,0 +1,19 @@
+diff --git a/indi-gphoto/gphoto_driver.cpp b/indi-gphoto/gphoto_driver.cpp
+--- a/indi-gphoto/gphoto_driver.cpp
++++ b/indi-gphoto/gphoto_driver.cpp
+@@ -1334,6 +1334,15 @@
+         duration.tv_usec = exptime_usec % 1000000;
+         timeradd(&current_time, &duration, &gphoto->bulb_end);
+ 
++        // A Canon shutter released by eosremoterelease closes some tens of milliseconds early, and the
++        // camera records whole seconds rounded down: 3 seconds asked for was stored as 2.
++        if (!gphoto->dsusb && !gphoto->bulb_port[0] && gphoto->bulb_widget &&
++                !strcmp(gphoto->bulb_widget->name, "eosremoterelease"))
++        {
++            struct timeval late = { 0, 50000 };
++            timeradd(&gphoto->bulb_end, &late, &gphoto->bulb_end);
++        }
++
+         // Start actual exposure
+         pthread_mutex_lock(&gphoto->mutex);
+         gphoto->command = DSLR_CMD_BULB_CAPTURE;

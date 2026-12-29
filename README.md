@@ -50,6 +50,8 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 
 **Equipment**
 - INDI devices, added and run from the web page, with an optional compression relay
+- DSLRs and Sky-Watcher/EQMod mounts built in; ZWO, QHY, Player One, SVBONY and ToupTek cameras
+  with the maker's files downloaded on request
 - [Cosmostro Alpaca Server](alpaca-driver/README.md), with discovery, for Windows software
 - Guiding with a headless PHD2: profiles, calibration view, dark library
 - A camera PHD2 is guiding with is protected from the web page and from Alpaca clients, and you are
@@ -73,8 +75,8 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 - Download diagnostics (passwords, locations and account names are left out); logs survive a restart
 - Restore to the original state
 
-QHY's and ZWO's libraries are **not** included: the page downloads them from the INDI project when
-you ask.
+The camera makers' own libraries are **not** included: the page downloads them from the INDI project
+when you ask.
 
 ## USB power on a Raspberry Pi, and what it cannot do
 
@@ -105,6 +107,7 @@ Supported: **Raspberry Pi** (64-bit) and **64-bit Intel and AMD mini PCs** on De
 computer cannot do is greyed out on the page.
 
 - Built on a Raspberry Pi 5.
+- A Canon EOS 550D (T2i) has been driven by the camera driver on a Pi 4, in a container.
 - A Pi 4 has run the web app, the drivers and simulated guiding, with a real QHY5-M attached, in a
   container. The installer has not been tried on one. No claims are made for earlier boards.
 - On a mini PC the installer has been run in a virtual machine, and the app in containers. It has

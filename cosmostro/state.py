@@ -51,6 +51,7 @@ class State:
             "usb_ma": {},  # "vendor:product" -> mA the owner measured, used instead of the declared
             "optics": {},  # main telescope: focal length in mm and reducer or Barlow factor
             "mount_guard": {},  # when to park by itself; see mount.DEFAULT_GUARD
+            "alignment": None,  # stars the owner has accepted on the hand controller; see solver.py
         }
         self.defaults = dict(self.data)
         if os.path.exists(path):

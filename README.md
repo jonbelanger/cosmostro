@@ -64,6 +64,7 @@ The full list, including what needs patched software, is in **[FEATURES.md](FEAT
 **In the field**
 - A Mount tab: time, location, emergency stop, park, meridian flip, and, when no program is
   connected, parking by itself past the meridian or at a chosen time
+- Plate solving with the main camera, to centre alignment stars and sync the mount (experimental)
 - The night's PHD2 guide logs in one download
 - Back up every setting, and restore it after a wipe
 - Time and location from your phone to the Pi and the mount, and shown back from the mount

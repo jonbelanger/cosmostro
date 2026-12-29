@@ -219,6 +219,48 @@ class MountControl:
             time.sleep(0.2)
         return False
 
+    def _goto(self, name: str, target: dict, generation: int, mode: str = "TRACK",
+              seconds: float = SLEW_TIMEOUT):
+        """Send coordinates, to be slewed to or synced on, and wait until the mount is done."""
+        with self.lock:  # Stop cannot slip in between the check and the slew
+            if self.generation != generation:
+                raise NetError("stopped")
+            _, props = self._one(name)
+            if ON_SET in props:
+                self._send(name, ON_SET, {mode: "On"})
+            before = self.devices.devices[name][COORD]["seen"]
+            if not self._send(name, COORD, target):
+                raise NetError("the mount did not take the command")
+
+        def arrived():
+            with self.devices.lock:
+                found = self.devices.devices.get(name, {}).get(COORD)
+                if not found or found["seen"] <= before:
+                    return False
+                if found["state"] == "Alert":
+                    raise NetError("the mount refused")
+                return found["state"] != "Busy"
+        time.sleep(1)  # for the driver to say it is on its way
+        if not self._wait(arrived, seconds, generation):
+            raise NetError("the mount did not finish")
+
+    def slew(self, name: str, ra: float, dec: float, generation: int):
+        """Go to RA (hours) and Dec of the date, and track there."""
+        self._goto(name, {"RA": "%.7f" % ra, "DEC": "%.6f" % dec}, generation)
+
+    def sync(self, name: str, ra: float, dec: float, generation: int):
+        """Tell the mount it is pointing at RA (hours) and Dec of the date."""
+        _, props = self._one(name)
+        if "SYNC" not in props.get(ON_SET, ("", {}, ""))[1]:
+            raise NetError("%s's driver cannot sync (a Celestron hand controller needs version 4.10)" % name)
+        self._send(name, ON_SET, {"SYNC": "On"})
+        try:  # never send coordinates until the mount has said they will not be slewed to
+            if not self._wait(lambda: self.on(self.mounts().get(name, {}), ON_SET, "SYNC"), 10, generation):
+                raise NetError("%s did not switch to sync, so nothing was sent" % name)
+            self._goto(name, {"RA": "%.7f" % ra, "DEC": "%.6f" % dec}, generation, "SYNC", 30)
+        finally:
+            self._send(name, ON_SET, {"TRACK": "On"})
+
     def _flip(self, name: str, generation: int):
         guider = self.guider
         try:
@@ -227,29 +269,10 @@ class MountControl:
                 guider.action("stop")
                 if not self._wait(lambda: guider.state == "Stopped", 90, generation):
                     raise NetError("PHD2 did not stop, so the mount was not moved")
-            with self.lock:  # Stop cannot slip in between the check and the slew
-                if self.generation != generation:
-                    raise NetError("stopped")
-                _, props = self._one(name)
-                target = {k: props[COORD][1][k] for k in ("RA", "DEC")}
-                if ON_SET in props:
-                    self._send(name, ON_SET, {"TRACK": "On"})
-                before = self.devices.devices[name][COORD]["seen"]
-                if not self._send(name, COORD, target):
-                    raise NetError("the mount did not take the slew")
+            _, props = self._one(name)
+            target = {k: props[COORD][1][k] for k in ("RA", "DEC")}
             self.note("Meridian flip: slewing %s" % name)
-
-            def arrived():
-                with self.devices.lock:
-                    found = self.devices.devices.get(name, {}).get(COORD)
-                    if not found or found["seen"] <= before:
-                        return False
-                    if found["state"] == "Alert":
-                        raise NetError("the mount refused the slew")
-                    return found["state"] != "Busy"
-            time.sleep(1)  # for the driver to say it is on its way
-            if not self._wait(arrived, SLEW_TIMEOUT, generation):
-                raise NetError("the slew did not finish")
+            self._goto(name, target, generation)
             after = self.reading(self.mounts()[name])
             if after["pier"] == "west":
                 raise NetError("the mount slewed but stayed on the same side")

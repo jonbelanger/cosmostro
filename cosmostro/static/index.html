@@ -75,9 +75,9 @@
   <nav role="tablist">
     <button type="button" role="tab" data-tab="status">Status</button>
     <button type="button" role="tab" data-tab="devices">Devices</button>
+    <button type="button" role="tab" data-tab="focus">Focus</button>
     <button type="button" role="tab" data-tab="mount">Mount</button>
     <button type="button" role="tab" data-tab="guide">Guide</button>
-    <button type="button" role="tab" data-tab="focus">Focus</button>
     <button type="button" role="tab" data-tab="wifi">Wi-Fi</button>
     <button type="button" role="tab" data-tab="wired">Wired</button>
     <button type="button" role="tab" data-tab="hotspot">Hotspot</button>
@@ -90,19 +90,19 @@
     <div class="panel">
       <h2>Time</h2>
       <div id="time-state" role="status"></div>
-      <button type="button" id="set-clock" class="wide-button">Set the time from this phone</button>
+      <button type="button" id="set-clock" class="wide-button">Set the time from this device</button>
     </div>
     <div class="panel">
       <h2>Location</h2>
       <div id="place-state" role="status"></div>
       <button type="button" id="place-confirm" class="wide-button" hidden>Yes, still here</button>
       <div class="tabs" role="tablist" aria-label="Where the location comes from">
-        <button type="button" role="tab" data-place="gps">Phone GPS</button>
+        <button type="button" role="tab" data-place="gps">GPS</button>
         <button type="button" role="tab" data-place="paste">Paste</button>
         <button type="button" role="tab" data-place="saved">Saved sites</button>
       </div>
       <div id="place-gps">
-        <button type="button" id="gps" class="wide-button" hidden>Use this phone's location</button>
+        <button type="button" id="gps" class="wide-button" hidden>Use this device's location</button>
         <p id="gps-note" class="hint" role="status"></p>
       </div>
       <div id="place-paste">
@@ -136,6 +136,40 @@
       <p class="hint">Power the mount, wait for green here, then align it from the hand controller. Once aligned it keeps what it has.</p>
       <p class="hint">KStars can send the laptop's own time and location to the mount. Set KStars to take them from the mount instead.</p>
     </div>
+    <div class="panel" id="solve">
+      <h2>Plate solve <span class="badge">Experimental</span></h2>
+      <p>Focus first, on the Focus tab, on a rich star field with no cloud.</p>
+      <dl class="facts">
+        <dt>Telescope</dt><dd id="solve-telescope">–</dd>
+        <dt>Last solve</dt><dd id="solve-solved">–</dd>
+      </dl>
+      <label>Telescope focal length (mm) <input type="number" id="optics-focal" min="30" max="20000" inputmode="decimal"></label>
+      <label>Reducer or Barlow (×, 1 if none) <input type="number" id="optics-factor" min="0.1" max="10" step="0.01" inputmode="decimal"></label>
+      <label>Main camera <select id="solve-camera"></select></label>
+      <label>Exposure (seconds) <input type="number" id="solve-seconds" min="0.01" max="60" step="0.5" value="4" inputmode="decimal"></label>
+      <p id="solve-field" role="status"></p>
+      <button type="button" id="solve-install" class="wide-button" hidden></button>
+      <label>Star you slewed to <select id="solve-star"></select></label>
+      <div class="profile-buttons">
+        <button type="button" id="solve-centre">Centre star</button>
+        <button type="button" id="solve-sync">Sync here</button>
+        <button type="button" id="solve-check">Check error</button>
+      </div>
+      <button type="button" id="solve-stop" class="danger">Stop solving</button>
+      <p id="solve-message" role="status"></p>
+      <ul id="solve-points"></ul>
+      <details>
+        <summary>Aligning with the hand controller</summary>
+        <ol>
+          <li>Index marks, rough polar alignment, then Quick Align on the hand controller.</li>
+          <li>On the hand controller, pick a bright star and slew to it.</li>
+          <li>Here, choose the same star and press Centre star.</li>
+          <li>On the hand controller, press Align and choose which alignment star to replace.</li>
+          <li>Do the same with a second star, well away from the first.</li>
+        </ol>
+        <p>To see whether syncs add up: Sync here, slew far away, Sync here again, then press Go back on the first one.</p>
+      </details>
+    </div>
     <div class="panel">
       <h2>Park by itself</h2>
       <p><strong>The unit will not park by itself, past the meridian or at the chosen time, while a program on another computer is connected</strong> (Ekos, NINA, PHD2 and the like). That program is then in charge of the mount.</p>
@@ -144,7 +178,7 @@
       <p id="limit-state" role="status"></p>
       <p class="hint">1° is 4 minutes of tracking.</p>
       <label class="row"><input type="checkbox" id="at-on"> Park at this time</label>
-      <label>Time, on this phone's clock <select id="park-at"></select></label>
+      <label>Time, on this device's clock <select id="park-at"></select></label>
       <p id="at-note" class="hint" role="status"></p>
       <ul id="mount-events"></ul>
     </div>
@@ -536,5 +570,6 @@
 <script src="/site.js"></script>
 <script src="/focus.js"></script>
 <script src="/mount.js"></script>
+<script src="/solve.js"></script>
 </body>
 </html>

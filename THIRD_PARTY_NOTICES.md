@@ -26,6 +26,7 @@ exact source, with our changes applied, is published beside each bundle, as
 | Software | Where the appliance gets it |
 |---|---|
 | Raspberry Pi OS and Debian packages | Raspberry Pi's and Debian's servers |
+| [ASTAP](https://www.hnsky.org/astap.htm) plate solver by Han Kleijn (MPL-2.0) and its star databases | SourceForge, only when you press the button. The databases are made from ESA Gaia data (ESA/Gaia/DPAC) |
 | [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause), installed but off | Tailscale's package server. Using the service is under Tailscale's terms |
 | ZWO camera libraries and udev rules | The INDI 3rd-party repository, only when you press the button. ZWO's license |
 | QHY camera library and firmware | The same, only when you press the button. QHY's own closed software |
@@ -36,3 +37,6 @@ Raspberry Pi is a trademark of Raspberry Pi Ltd. ASCOM and Alpaca, ZWO, QHY, Cel
 and the other names here belong to their owners.
 
 The cosmostro logo was made with an AI image tool.
+
+The alignment star positions in `cosmostro/stars.py` are from the
+[HYG database](https://github.com/astronexus/HYG-Database), CC BY-SA 4.0.

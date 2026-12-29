@@ -1,7 +1,9 @@
 "use strict";
 // Time and place: taken from the phone, given to the Pi, written to the mount.
 // Uses $, api, act, element, say, show, openTab and load from app.js, press from guide.js.
-const phone = /Android|iPhone|iPad/i.test(navigator.userAgent) || !!navigator.userAgentData?.mobile;
+// An iPad's browser calls itself a Mac; a Mac has no touch screen.
+const phone = /Android|iPhone|iPad/i.test(navigator.userAgent) || !!navigator.userAgentData?.mobile
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 let siteTimer = null;
 let siteData = null;
 let tabChosen = false;  // once the user has picked a tab, do not move them
@@ -14,7 +16,7 @@ const MOUNT_WORDS = {
   changed: ["bad", "Differs: another program (KStars, for instance) has changed it"],
   silent: ["bad", "The mount driver did not answer"],
 };
-const SOURCES = { phone: "from the phone's GPS", entered: "typed in", saved: "a saved site" };
+const SOURCES = { phone: "from GPS", entered: "typed in", saved: "a saved site" };
 
 function sendClock(auto) {
   return api("clock", {
@@ -66,10 +68,10 @@ function drawTime(clock) {
   const off = phone && Math.abs(apart) > 30;
   const level = !clock.source ? "bad" : off ? "bad" : "ok";
   lamp($("#time-state"), level,
-    !clock.source ? "The clock has not been set" : off ? "The clock and this phone disagree" : "The clock is set",
-    !clock.source ? "Press the button below on your phone."
+    !clock.source ? "The clock has not been set" : off ? "The clock and this device disagree" : "The clock is set",
+    !clock.source ? "Press the button below on your phone or tablet."
       : off ? `${Math.round(Math.abs(apart))} seconds apart. Set it again.`
-        : `From ${clock.source === "internet" ? "the internet" : "your phone"}. `
+        : `From ${clock.source === "internet" ? "the internet" : "your phone or tablet"}. `
           + `${new Date(clock.now * 1000).toLocaleString()} ${clock.zone}`);
   chip("#chip-time", level, level === "ok" ? "Time ✓" : "Time ✕");
 }
@@ -81,7 +83,7 @@ function drawPlace(place) {
     place ? `${position(place)}, ${SOURCES[place.source]}`
       + (place.accuracy ? `, within ${place.accuracy} m` : "")
       + (place.confirmed ? "" : `. Last used ${new Date(place.at * 1000).toLocaleDateString()}; not sent to the mount until you say.`)
-      : "Use your phone's GPS, paste coordinates, or pick a saved site.");
+      : "Use GPS, paste coordinates, or pick a saved site.");
   chip("#chip-place", level, level === "ok" ? "Location ✓" : level === "wait" ? "Location ?" : "Location ✕");
   $("#place-confirm").hidden = !place || place.confirmed;
   $("#save-site").hidden = !place || !place.confirmed;
@@ -94,7 +96,7 @@ function drawMounts(data) {
   for (const mount of mounts) {
     for (const [what, label] of [["time", "time"], ["place", "location"]]) {
       let [state, words] = MOUNT_WORDS[mount[what]] || ["wait",
-        what === "time" ? "Waiting for the time from your phone" : "Waiting for a location"];
+        what === "time" ? "Waiting for the time from your phone or tablet" : "Waiting for a location"];
       lines.push([state, `${mount.name}: ${label}`, words]);
       if (state === "bad" || (state === "wait" && level === "ok")) level = state;
     }
@@ -167,15 +169,15 @@ function locate() {
     }, (error) => {
       $("#gps-note").textContent = "";
       reject(new Error(error.code === 1
-        ? "Location was refused. Allow it for this browser in Android's settings, or paste coordinates."
-        : "The phone gave no position. Try outdoors, or paste coordinates."));
+        ? "Location was refused. Allow it for this browser in the device's settings, or paste coordinates."
+        : "This device gave no position. Try outdoors, or paste coordinates."));
     }, { enableHighAccuracy: true, timeout: 180000, maximumAge: 60000 });
   });
 }
 
-$("#gps").onclick = (e) => act(() => press(e.target, locate), "Location set from this phone");
+$("#gps").onclick = (e) => act(() => press(e.target, locate), "Location set from this device");
 $("#set-clock").onclick = (e) => act(() => press(e.target, async () => {
-  if (!phone && !confirm("This does not look like a phone. Set the unit's clock from this computer?")) return;
+  if (!phone && !confirm("This does not look like a phone or tablet. Set the unit's clock from this computer?")) return;
   await sendClock(false);
   await refreshSite();
 }), "Time taken from this device");

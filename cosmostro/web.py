@@ -33,6 +33,7 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"),
          "/focus.js": ("focus.js", "text/javascript; charset=utf-8"),
          "/site.js": ("site.js", "text/javascript; charset=utf-8"),
          "/mount.js": ("mount.js", "text/javascript; charset=utf-8"),
+         "/solve.js": ("solve.js", "text/javascript; charset=utf-8"),
          "/guide.js": ("guide.js", "text/javascript; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          "/logo.jpg": ("logo.jpg", "image/jpeg"),
@@ -105,6 +106,7 @@ class App:
         self.site = None
         self.focus = None
         self.mount = None
+        self.solver = None
         self.health = Health()
         self.reset_usb = reset_usb
         self.failures = []  # (when, from where, was it local)
@@ -322,6 +324,8 @@ class App:
                 log.exception("part of restoring a backup failed")
 
     def get(self, path: str) -> dict:
+        if path == "/api/solve":
+            return self.solver.status()
         if path == "/api/mount":
             return self.mount.status()
         if path == "/api/guidelogs":
@@ -376,6 +380,26 @@ class App:
             return {"drivers": self.devices.catalog}
         raise KeyError(path)
 
+    def solve_post(self, path: str, body: dict):
+        what = path[len("/api/solve/"):]
+        if what == "stop":
+            self.solver.stop()
+        elif what == "optics":
+            self.solver.set_optics(number(body, "focal", 30, 20000), number(body, "factor", 0.1, 10))
+        elif what == "install":
+            self.solver.install(text(body, "database", 1, 10))
+        elif what in ("centre", "sync", "check", "return"):
+            camera, seconds = text(body, "camera", 1, 100), number(body, "seconds", 0.01, 60)
+            if what == "centre":
+                self.solver.centre(camera, seconds, text(body, "star", 1, 40))
+            elif what == "return":
+                self.solver.go_back(camera, seconds, number(body, "point", 0, 1e11))
+            else:
+                method = self.solver.sync_here if what == "sync" else self.solver.check
+                method(camera, seconds, text(body, "star", 0, 40))
+        else:
+            raise KeyError(path)
+
     def post(self, path: str, body: dict, token: str = "") -> dict:
         c, b = self.controller, self.backend
         if path == "/api/backup/restore":
@@ -391,6 +415,9 @@ class App:
                 getattr(self.mount, what)(text(body, "mount", 0, 100))
             else:
                 raise KeyError(path)
+            return {"ok": True}
+        if path.startswith("/api/solve/"):
+            self.solve_post(path, body)
             return {"ok": True}
         if path.startswith("/api/focus/"):
             what = path[len("/api/focus/"):]

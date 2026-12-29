@@ -15,6 +15,7 @@ from .health import Health
 from .mount import MountControl
 from .phd2 import Guider, remote_clients, restart_phd2
 from .skysite import SkySite
+from .solver import Solver
 from .state import State
 from .tailscale import FakeTailscale, Tailscale
 from .vendor import FakeVendors, Vendors, vendors_here
@@ -126,6 +127,8 @@ def main():
         return sorted({address for port in ports for address in remote_clients(port)})
     app.mount = MountControl(state, app.devices, app.site, app.guider, clients=clients)
     threading.Thread(target=app.mount.run, args=(stop,), daemon=True).start()
+    app.solver = Solver(os.path.join(os.path.dirname(state.path) or ".", "astap"), state, app.mount,
+                        app.focus)
     secure_port = args.https_port or (8443 if args.simulate else 443)
     try:  # the page works without it; only "use the phone's GPS" needs it
         certificate, key = make_certificate(os.path.dirname(state.path) or ".", backend.hostname())

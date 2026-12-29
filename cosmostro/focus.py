@@ -286,6 +286,7 @@ class Focus:
             self.got.set()
 
     camera = ""
+    frame = None
 
     def equipment(self) -> dict:
         indi = self._client()
@@ -316,7 +317,9 @@ class Focus:
         if self.stop_asked.is_set():
             raise Aborted("Stopped")
 
-    def expose(self, camera: str, seconds: float) -> dict:
+    def expose(self, camera: str, seconds: float, measured: bool = True):
+        """Take a frame, kept in self.frame. measured: also find the stars and make the preview,
+        which takes a while for a large picture."""
         indi = self._client()
         if camera == self.guiding_camera():
             raise NetError("PHD2 is using that camera. Press Stop on the Guide page first.")
@@ -355,6 +358,10 @@ class Focus:
         for y in range(height):
             rows += values[y::height]
         full = int(indi.value(camera, "CCD_INFO", "CCD_BITSPERPIXEL", 0) or 8 * image.depth)
+        # The picture as taken, for plate solving.
+        self.frame = (width, height, rows, bool(indi.prop(camera, "CCD_CFA")) and image.planes == 1)
+        if not measured:
+            return None
         found = measure(width, height, rows, (1 << full) - 1 if image.depth == 1 else 65535,
                         bool(indi.prop(camera, "CCD_CFA")) and image.planes == 1)
         png, _ = stretched_png(width, height, rows if image.depth == 2 else array("H", (v << 8 for v in rows)))

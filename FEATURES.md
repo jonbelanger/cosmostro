@@ -90,6 +90,10 @@ have been tried with INDI's Telescope Simulator only.
     time and location; a mount that does not say which side of the pier it is on is only parked if it
     was seen crossing the meridian while tracking. A mount that will not park is told to stop
   - at a chosen time within the next 24 hours, in half hours, once (off by default)
+- **Plate solving** (experimental, not yet tried on a sky or a real mount): solves a picture from the
+  main camera with ASTAP, never blind, using your focal length and reducer or Barlow. **Centre star**
+  puts a chosen star in the middle so you can press Align on a Celestron hand controller; **Sync here**
+  and **Check error** show whether syncs add up. The solver is downloaded on first use
 - **Guide logs** (Guide tab, under Log): one button downloads the night's PHD2 guide logs, noon to noon, as a zip
 
 ## Equipment (INDI)

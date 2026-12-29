@@ -109,7 +109,8 @@ def definition(device: str) -> str:
                  ) % (d, d, d)
         text += ("<defNumberVector device=%s name='CCD_INFO' label='Info' group='Image Info'"
                  " perm='ro' state='Idle'><defNumber name='CCD_PIXEL_SIZE' label='Pixel size'>4.63"
-                 "</defNumber></defNumberVector>") % d
+                 "</defNumber><defNumber name='CCD_MAX_Y' label='Height'>3520</defNumber>"
+                 "</defNumberVector>") % d
         text += ("<defNumberVector device=%s name='CCD_CONTROLS' label='Controls' group='Controls'"
                  " perm='rw' state='Idle'><defNumber name='Gain' label='Gain' min='0' max='570'>120"
                  "</defNumber><defNumber name='Offset' label='Offset' min='0' max='80'>30"

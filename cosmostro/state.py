@@ -49,6 +49,7 @@ class State:
             "sites": [],  # places saved by name
             "allow": None,  # who may reach the services without a password; None: the default
             "usb_ma": {},  # "vendor:product" -> mA the owner measured, used instead of the declared
+            "optics": {},  # main telescope: focal length in mm and reducer or Barlow factor
             "mount_guard": {},  # when to park by itself; see mount.DEFAULT_GUARD
         }
         self.defaults = dict(self.data)

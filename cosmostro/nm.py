@@ -252,14 +252,12 @@ class NMBackend:
 
     def start_hotspot(self, ssid: str, radio: str = RADIOS[0][0], security: str = "wpa2"):
         self._ensure_hotspot()
-        # DNS that brings phones to the config page when they join. With an uplink only the
-        # addresses they test the connection with are taken over, so sharing still works.
-        if self._uplink(4) or self._uplink(6):
-            # local= stops the real IPv6 address being passed on beside our answer
-            lines = [line % host for host in PROBE_HOSTS
-                     for line in ("address=/%%s/%s" % PORTAL_ADDRESS, "local=/%s/")]
-        else:
-            lines = ["address=/#/%s" % PORTAL_ADDRESS]
+        # DNS that brings phones to the config page when they join: only the names they test
+        # the connection with. Never every name, even with no uplink: this is read once, when
+        # the hotspot starts, so an uplink that came later would be answered with our own
+        # address for every site. local= stops the real IPv6 address being passed on.
+        lines = [line % host for host in PROBE_HOSTS
+                 for line in ("address=/%%s/%s" % PORTAL_ADDRESS, "local=/%s/")]
         os.makedirs(os.path.dirname(CAPTIVE), exist_ok=True)
         with open(CAPTIVE, "w") as f:
             f.write("\n".join(lines) + "\n")

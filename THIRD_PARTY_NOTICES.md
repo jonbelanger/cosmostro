@@ -9,7 +9,7 @@ Cosmostro works with; it is not affiliated with or endorsed by any of them.
 `cosmostro-stack-N.tar.gz` is for 64-bit Arm (Raspberry Pi), `cosmostro-stack-N-amd64.tar.gz` for
 64-bit Intel and AMD.
 
-Compiled by us from these releases (`versions.env`), with the changes in [`patches/`](patches/README.md):
+Compiled by us from these releases (`sources` in [`cosmostro/downloads.yaml`](cosmostro/downloads.yaml)), with the changes in [`patches/`](patches/README.md):
 
 | Software | Authors | License |
 |---|---|---|

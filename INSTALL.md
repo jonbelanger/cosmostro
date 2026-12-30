@@ -7,7 +7,7 @@ Raspberry Pi and on a 64-bit Intel or AMD mini PC.
 
 INDI, its camera, DSLR and EQMod drivers and PHD2 come compiled, with [our patches](patches/README.md), as a
 package on this project's releases. There is one for each kind of processor. The installer picks
-and downloads the right one and checks it against `versions.env` before changing anything.
+and downloads the right one and checks it against [`cosmostro/downloads.yaml`](cosmostro/downloads.yaml) before changing anything.
 
 | | arm64 | x86-64 (amd64) |
 |---|---|---|
@@ -15,7 +15,7 @@ and downloads the right one and checks it against `versions.env` before changing
 | System | Raspberry Pi OS Lite (64-bit), Trixie | Debian Trixie, 64-bit |
 | Package | `cosmostro-stack-3.tar.gz` | `cosmostro-stack-3-amd64.tar.gz` |
 | Its source | `cosmostro-stack-3-source.tar.gz` | `cosmostro-stack-3-amd64-source.tar.gz` |
-| Checksum in `versions.env` | `STACK_SHA256` | `STACK_SHA256_AMD64` |
+| Checksum in `downloads.yaml` | `stack.sha256.arm64` | `stack.sha256.amd64` |
 
 Both hold the same releases: INDI and its 3rd-party drivers v2.2.6.1, and PHD2 v2.6.14. The drivers
 are those for ZWO, QHY, Player One, SVBONY and ToupTek cameras, DSLRs and EQMod mounts. Neither
@@ -40,7 +40,7 @@ holds the camera makers' own libraries and firmware: the page downloads those wh
 - Built with INDI's "warnings are errors" turned off: on x86, the compiler warns wrongly about one
   driver.
 - The camera makers' files a mini PC downloads are their x86-64 ones
-  (`cosmostro/vendorfiles_amd64.py`).
+  (`cosmostro/vendorfiles_amd64.yaml`).
 - The installer hands the network to NetworkManager. Your old `/etc/network/interfaces` is kept as
   `interfaces.before-cosmostro`.
 - Without a Wi-Fi adapter there is no hotspot. There is no USB budget limit, current limit switch,
@@ -135,8 +135,32 @@ If you already have the file, for instance copied over from another computer:
     sudo STACK_FILE=/path/to/cosmostro-stack-3.tar.gz ./install.sh US          # Raspberry Pi
     sudo STACK_FILE=/path/to/cosmostro-stack-3-amd64.tar.gz ./install.sh US    # mini PC
 
-It must match the checksum in `versions.env`. The installer still needs internet for the OS
+It must match the checksum in `downloads.yaml`. The installer still needs internet for the OS
 packages.
+
+## Download addresses and checksums
+
+Everything cosmostro downloads is listed in YAML files, with the checksum each file must have:
+
+| File | What it lists |
+|---|---|
+| `cosmostro/downloads.yaml` | The package above, the sources it is built from, Tailscale, the camera makers' address, ASTAP and its star databases |
+| `cosmostro/vendorfiles.yaml`, `vendorfiles_amd64.yaml` | Each camera maker's files, Raspberry Pi and mini PC |
+
+To change one on your unit, for example when a publisher has replaced a file, put **only what
+differs** in a file of the same name in `/etc/cosmostro/`. Updating cosmostro keeps it. For a new
+ASTAP star database:
+
+    # /etc/cosmostro/downloads.yaml
+    astap:
+      databases:
+        d05:
+          sha256: "the new checksum"
+
+Then `sudo systemctl restart cosmostro`. A checksum that does not match is logged with the one the
+file actually had (**System → Diagnostics**): check that the file is what you expect before using
+it, because the checksum is what stops a damaged or altered file being installed. If your file has a
+mistake, the page ignores it and says so in the log, and the installer stops.
 
 ## If something goes wrong
 
@@ -154,22 +178,23 @@ To start over, **System → Restore** returns the appliance to its original stat
 
 `build-stack.sh` makes the packages:
 
-1. Change the tags in `versions.env` or the files in `patches/`, and raise `STACK_VERSION`.
+1. Change the tags under `sources` in `cosmostro/downloads.yaml` or the files in `patches/`, and raise
+   `stack.version`.
 2. Build both, on a computer with Docker. Each writes its package and source to `dist/` and records
-   the checksum in `versions.env`:
+   the checksum in `downloads.yaml`:
 
        ./build-stack.sh               # arm64, emulated on a PC
-       ARCH=amd64 ./build-stack.sh    # x86-64; also writes cosmostro/vendorfiles_amd64.py
+       ARCH=amd64 ./build-stack.sh    # x86-64; also writes cosmostro/vendorfiles_amd64.yaml
 
    Without Docker, run it inside any Debian Trixie system of the right kind (a Raspberry Pi for
    arm64), with this folder at `/src`: `mkdir /out && ARCH=arm64 sh /src/build-stack.sh --inside`.
-   It writes to `/out`; put the package's `sha256sum` in `versions.env` yourself, and for amd64 copy
-   `/out/vendorfiles_amd64.py` to `cosmostro/`.
-3. Commit `versions.env`, then publish all **four** files under the tag `stack-N`:
+   It writes to `/out`; put the package's `sha256sum` in `downloads.yaml` yourself, and copy the
+   `/out/vendorfiles*.yaml` it wrote to `cosmostro/`.
+3. Commit `downloads.yaml`, then publish all **four** files under the tag `stack-N`:
 
        gh release create stack-N dist/cosmostro-stack-N.tar.gz dist/cosmostro-stack-N-source.tar.gz \
            dist/cosmostro-stack-N-amd64.tar.gz dist/cosmostro-stack-N-amd64-source.tar.gz
 
    The source archives must go out with the packages: the GPL and LGPL parts require it.
 
-If `THIRDPARTY_TAG` changes, also regenerate the Pi's list of maker files with `make-vendor-list.py`.
+If `sources.indi_3rdparty.tag` changes, also regenerate the Pi's list of maker files with `make-vendor-list.py`.

@@ -18,13 +18,19 @@ cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1
 win() { cygpath -w "$1"; }
 mnt() { printf '%s' "$1" | sed -E 's#^/([a-z])/#/mnt/\1/#'; }
-eval "$(tr -d '\r' < versions.env | sed 's/ *#.*//')"
+# Addresses and checksums: cosmostro/downloads.yaml.
+py=python3; "$py" -c '' >/dev/null 2>&1 || py="py -3"
+cfg() { $py -B cosmostro/config.py "$1"; }
+version=$(cfg stack.version)
+name=cosmostro-stack-$version.tar.gz
+url=$(cfg stack.url | sed "s/{version}/$version/g; s/{name}/$name/g")
 d=$WORK/arm64
 mkdir -p "$d"
 curl -fsSL -o "$(win "$d")\\bundle.tar.gz" \
-    "https://github.com/jonbelanger/cosmostro/releases/download/stack-$STACK_VERSION/cosmostro-stack-$STACK_VERSION.tar.gz"
-echo "$STACK_SHA256  $d/bundle.tar.gz" | sha256sum -c -
+    "$url"
+echo "$(cfg stack.sha256.arm64)  $d/bundle.tar.gz" | sha256sum -c -
 tar --exclude=__pycache__ -cf "$d/code.tar" cosmostro
+printf 'key %s\nlist %s\n' "$(cfg tailscale.key)" "$(cfg tailscale.list)" > "$d/tailscale.urls"
 for arch in amd64 arm64; do
     id=$(docker create --platform linux/$arch debian:trixie-slim)
     docker export -o "$(win "$d")\\$arch.tar" "$id"
@@ -40,9 +46,9 @@ apt-get update -q
 apt-get install -y -q --no-install-recommends ca-certificates curl
 # Tailscale's own package source, as install.sh adds it.
 . /etc/os-release
-for f in noarmor.gpg:/usr/share/keyrings/tailscale-archive-keyring.gpg \
-         tailscale-keyring.list:/etc/apt/sources.list.d/tailscale.list; do
-    curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.${f%%:*}" -o "${f#*:}"
+for f in key:/usr/share/keyrings/tailscale-archive-keyring.gpg list:/etc/apt/sources.list.d/tailscale.list; do
+    url=$(grep "^${f%%:*} " /tmp/tailscale.urls | cut -d' ' -f2 | sed "s/{codename}/$VERSION_CODENAME/g")
+    curl -fsSL "$url" -o "${f#*:}"
 done
 apt-get update -q
 tar -xzf /tmp/bundle.tar.gz -C / usr/share/doc/cosmostro-stack/packages.txt
@@ -82,7 +88,7 @@ reg=/proc/sys/fs/binfmt_misc
 sed 's/:[A-Z]*$/:POCF/' /usr/lib/binfmt.d/qemu-aarch64.conf > $reg/register
 trap 'echo -1 > $reg/qemu-aarch64' EXIT   # the registration is shared by all of WSL
 mkdir /arm64 && tar -xf $W/arm64.tar -C /arm64
-cp $W/bundle.tar.gz $W/code.tar $W/inside.sh /arm64/tmp/
+cp $W/bundle.tar.gz $W/code.tar $W/inside.sh $W/tailscale.urls /arm64/tmp/
 mount -t proc proc /arm64/proc
 mount --rbind /dev /arm64/dev
 cp /etc/resolv.conf /arm64/etc/resolv.conf

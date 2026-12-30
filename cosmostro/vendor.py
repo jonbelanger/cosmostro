@@ -16,16 +16,34 @@ import time
 import urllib.parse
 import urllib.request
 
+from . import config
 from .netbase import NetError
-from .vendorfiles import TAG, VENDORS
 
 log = logging.getLogger("cosmostro")
-HOST = "raw.githubusercontent.com"
-SOURCE = "https://%s/indilib/indi-3rdparty/%s/" % (HOST, TAG)
+URL = config.load("downloads")["camera_makers"]["url"]
+HOST = urllib.parse.urlsplit(URL).hostname
+
+
+def vendor_list(name: str) -> tuple:
+    """(tag, {maker: label, files as (source, target, sha256, rewrite), links}) from name.yaml."""
+    listing = config.load(name)
+    return listing["tag"], {key: {
+        "label": v["label"],
+        "files": [(f["source"], f["target"], f["sha256"],
+                   (f["rewrite"]["from"], f["rewrite"]["to"]) if f.get("rewrite") else None) for f in v["files"]],
+        "links": list((v.get("links") or {}).items()),
+    } for key, v in listing["vendors"].items()}
+
+
+TAG, VENDORS = vendor_list("vendorfiles")
+
+
+def address(path: str) -> str:
+    return URL.format(tag=TAG, path=urllib.parse.quote(path))
 
 
 def download(path: str) -> bytes:
-    with urllib.request.urlopen(SOURCE + urllib.parse.quote(path), timeout=60) as response:
+    with urllib.request.urlopen(address(path), timeout=60) as response:
         return response.read(256 * 1024 * 1024)  # the largest library is 70 MB today
 
 
@@ -35,10 +53,9 @@ def vendors_here(machine: str = "") -> dict:
     if (machine or platform.machine()) != "x86_64":
         return VENDORS
     try:
-        from .vendorfiles_amd64 import VENDORS as for_pc
-    except ImportError:
+        return vendor_list("vendorfiles_amd64")[1]
+    except FileNotFoundError:
         return {}
-    return for_pc
 
 
 def reachable() -> bool:
@@ -90,7 +107,9 @@ class Vendors:
             fetched = []
             for source, dest, digest, rewrite in wanted["files"]:
                 data = self.fetch(source)
-                if hashlib.sha256(data).hexdigest() != digest:
+                got = hashlib.sha256(data).hexdigest()
+                if got != digest:
+                    log.warning("%s has sha256 %s, expected %s", address(source), got, digest)
                     raise NetError("%s is not the file expected: nothing was installed"
                                    % os.path.basename(source))
                 if rewrite:

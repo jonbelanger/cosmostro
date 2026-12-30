@@ -24,6 +24,7 @@ import zipfile
 from array import array
 import sys
 
+from . import config
 from .alpaca.indi import number
 from .mount import COORD, hour_angle
 from .netbase import NetError
@@ -31,19 +32,12 @@ from .stars import STARS
 
 log = logging.getLogger("cosmostro")
 
-SOURCE = "https://sourceforge.net/projects/astap-program/files/%s/download"
-PROGRAMS = {  # processor -> (file, sha256)
-    "aarch64": ("linux_installer/astap_command-line_version_Linux_aarch64.zip",
-                "ef477acb0d1423df9a4846e3e4dfc3e5ee526081948ce00444ed9f689475af7b"),
-    "x86_64": ("linux_installer/astap_command-line_version_Linux_amd64.zip",
-               "55d319df0ae60248af8f4e0cbc41fee20b6cb9247ec9f7ed5f07cbc7aa7a5f86"),
-}
+ASTAP = config.load("downloads")["astap"]  # addresses and checksums: downloads.yaml
+SOURCE = ASTAP["url"]
+PROGRAMS = {cpu: (p["path"], p["sha256"]) for cpu, p in ASTAP["programs"].items()}  # processor -> (file, sha256)
 # Coarsest first: (name, smallest field height in degrees, download in MB, sha256)
-DATABASES = (
-    ("d05", 0.6, 102, "39d59b73cb960fa0956c35162e70b09a8af10ef20a1e8f5cae7b77d48be5ce31"),
-    ("d20", 0.3, 400, "c1cb092cb47563ebf095988358746e0c905a16f6a9b860152bc1caf10b788252"),
-    ("d50", 0.2, 901, "ca89a958ca0808185f0e546541b4ac73addc40fee4ad8bdd8bb79981c1dd8b43"),
-)
+DATABASES = tuple((name, d["smallest_field"], d["megabytes"], d["sha256"])
+                  for name, d in ASTAP["databases"].items())
 WIDEST = 6.0              # degrees: the D databases go no wider
 # (degrees searched around the starting point, extra options). Never the whole sky. The last try
 # matches stars more loosely, which solved a crowded field the usual tolerance did not.
@@ -214,7 +208,7 @@ class Solver:
             if not os.path.exists(self._program()):
                 source, expected = PROGRAMS[self.machine]
                 self._unpack(source, expected, program=True)
-            self._unpack("star_databases/%s_star_database.zip" % name, digest)
+            self._unpack(ASTAP["databases"][name]["path"], digest)
             with open(os.path.join(self.folder, name + ".done"), "w"):
                 pass
         except (OSError, ValueError, NetError, zipfile.BadZipFile) as e:
@@ -226,9 +220,11 @@ class Solver:
     def _unpack(self, source: str, expected: str, program: bool = False):
         with tempfile.TemporaryDirectory(dir=self.folder) as scratch:
             archive = os.path.join(scratch, "download.zip")
-            got = self.fetch(SOURCE % source, archive,
+            url = SOURCE.format(path=source)
+            got = self.fetch(url, archive,
                              lambda done: None if program else self.job.update(done=done // 10 ** 6))
             if got != expected:
+                log.warning("%s has sha256 %s, expected %s", url, got, expected)
                 raise NetError("The download is not the file expected, so nothing was installed. "
                                "A newer version may have been published.")
             with zipfile.ZipFile(archive) as z:

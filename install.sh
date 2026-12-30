@@ -10,36 +10,38 @@ country="${1:-}"
 # Running this again updates the software: it must not undo what has been set on the page.
 fresh=1; [ -e /var/lib/cosmostro/state.json ] && fresh=
 src="$(cd "$(dirname "$0")" && pwd)"
-. "$src/versions.env"
+# Addresses and checksums: cosmostro/downloads.yaml, changed by /etc/cosmostro/downloads.yaml.
+cfg() { python3 -B "$src/cosmostro/config.py" "$1"; }
 
 pi=; if grep -qs "Raspberry Pi" /proc/device-tree/model; then pi=1; fi
 case "$(uname -m)" in
-    aarch64) arch=; sum="$STACK_SHA256" ;;
-    x86_64) arch=-amd64; sum="${STACK_SHA256_AMD64:-}" ;;
+    aarch64) arch=; cpu_name=arm64 ;;
+    x86_64) arch=-amd64; cpu_name=amd64 ;;
     *) echo "Needs a 64-bit Arm or x86 system" >&2; exit 1 ;;
 esac
 . /etc/os-release
 [ "$VERSION_CODENAME" = trixie ] || { echo "Needs Trixie, not $VERSION_CODENAME" >&2; exit 1; }
-[ -n "$sum" ] || { echo "No bundle for this processor yet: build it with ARCH=amd64 ./build-stack.sh" >&2; exit 1; }
-command -v curl >/dev/null || { apt-get update; apt-get install -y curl ca-certificates; }
+{ command -v curl && command -v python3; } >/dev/null || { apt-get update; apt-get install -y curl ca-certificates python3; }
+version="$(cfg stack.version)"
+sum="$(cfg "stack.sha256.$cpu_name")"
 
 # INDI, the camera drivers and PHD2: the OS ones are too old. Fetched and checked before anything changes.
-name="cosmostro-stack-$STACK_VERSION$arch.tar.gz"
+name="cosmostro-stack-$version$arch.tar.gz"
 if [ -n "${STACK_FILE:-}" ]; then
     stack="$STACK_FILE"
 else
     stack="/var/tmp/$name"
-    curl -fL --retry 3 -o "$stack" \
-        "https://github.com/jonbelanger/cosmostro/releases/download/stack-$STACK_VERSION/$name"
+    url="$(cfg stack.url | sed "s/{version}/$version/g; s/{name}/$name/g")"
+    curl -fL --retry 3 -o "$stack" "$url"
 fi
 echo "$sum  $stack" | sha256sum -c --quiet - \
     || { echo "$stack is not the bundle this version expects. Nothing was installed." >&2; exit 1; }
 
 # Tailscale's own package source, for remote access.
-curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.noarmor.gpg" \
-    -o /usr/share/keyrings/tailscale-archive-keyring.gpg
-curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.tailscale-keyring.list" \
-    -o /etc/apt/sources.list.d/tailscale.list
+key="$(cfg tailscale.key | sed "s/{codename}/$VERSION_CODENAME/g")"
+list="$(cfg tailscale.list | sed "s/{codename}/$VERSION_CODENAME/g")"
+curl -fsSL "$key" -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+curl -fsSL "$list" -o /etc/apt/sources.list.d/tailscale.list
 apt-get update
 apt-get install -y network-manager dnsmasq-base radvd nftables iw avahi-daemon libcfitsio-bin \
     openssl tailscale python3 \
@@ -61,7 +63,7 @@ id astro >/dev/null 2>&1 || useradd --create-home --shell /bin/bash astro
 usermod -aG plugdev,dialout astro  # cameras and serial mounts
 
 install -d /opt/cosmostro/cosmostro/static
-install -m 644 "$src"/cosmostro/*.py /opt/cosmostro/cosmostro/
+install -m 644 "$src"/cosmostro/*.py "$src"/cosmostro/*.yaml /opt/cosmostro/cosmostro/
 install -m 644 "$src"/cosmostro/static/* /opt/cosmostro/cosmostro/static/
 install -m 644 "$src"/cosmostro.service "$src"/cosmostro-guider.service \
     "$src"/cosmostro-indi.service /etc/systemd/system/

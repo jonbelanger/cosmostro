@@ -1,0 +1,64 @@
+# Everything cosmostro downloads, and the checksum (SHA-256) it must have.
+# The camera makers' files are listed in vendorfiles.yaml and vendorfiles_amd64.yaml.
+#
+# To change something on an installed unit, put only what differs in /etc/cosmostro/downloads.yaml,
+# then run: sudo systemctl restart cosmostro
+# {words in braces} are filled in when the address is used.
+
+# The bundle of INDI, the drivers and PHD2 that install.sh downloads.
+stack:
+  version: 3   # raise it for every new release of the bundle
+  url: https://github.com/jonbelanger/cosmostro/releases/download/stack-{version}/{name}
+  sha256:      # build-stack.sh records these
+    arm64: "e90d0befab84d8bcdd0d762c7a903e5fe7a370f3449e5331ac62c37cf4298754"
+    amd64: "b7ad9501c670da81035c91d7805836d66aec8c89616c8b886c369fd8052b739a"
+
+# What build-stack.sh builds the bundle from, with patches/.
+sources:
+  indi:
+    url: https://github.com/indilib/indi.git
+    tag: v2.2.6.1   # released 2026-12-07; has security and crash fixes 2.2.4.2 lacks
+  indi_3rdparty:    # camera, DSLR and EQMod drivers
+    url: https://github.com/indilib/indi-3rdparty.git
+    tag: v2.2.6.1
+  phd2:
+    url: https://github.com/OpenPHDGuiding/phd2.git
+    tag: v2.6.14    # released 2025-12-09, needs INDI 2.0 or later
+
+# Tailscale's own package source. Its packages are signed, so there is no checksum here.
+tailscale:
+  key: https://pkgs.tailscale.com/stable/debian/{codename}.noarmor.gpg
+  list: https://pkgs.tailscale.com/stable/debian/{codename}.tailscale-keyring.list
+
+# Camera makers' files, fetched when their button is pressed.
+camera_makers:
+  url: https://raw.githubusercontent.com/indilib/indi-3rdparty/{tag}/{path}
+
+# The plate solver and its star databases, fetched when first set up. Its publisher replaces the
+# files under the same names, so a "not the file expected" here usually means a newer version:
+# check it, then put the new checksum in.
+astap:
+  url: https://sourceforge.net/projects/astap-program/files/{path}/download
+  programs:
+    aarch64:
+      path: linux_installer/astap_command-line_version_Linux_aarch64.zip
+      sha256: "ef477acb0d1423df9a4846e3e4dfc3e5ee526081948ce00444ed9f689475af7b"
+    x86_64:
+      path: linux_installer/astap_command-line_version_Linux_amd64.zip
+      sha256: "55d319df0ae60248af8f4e0cbc41fee20b6cb9247ec9f7ed5f07cbc7aa7a5f86"
+  databases:   # coarsest first
+    d05:
+      path: star_databases/d05_star_database.zip
+      smallest_field: 0.6   # degrees of field height
+      megabytes: 102
+      sha256: "39d59b73cb960fa0956c35162e70b09a8af10ef20a1e8f5cae7b77d48be5ce31"
+    d20:
+      path: star_databases/d20_star_database.zip
+      smallest_field: 0.3
+      megabytes: 400
+      sha256: "c1cb092cb47563ebf095988358746e0c905a16f6a9b860152bc1caf10b788252"
+    d50:
+      path: star_databases/d50_star_database.zip
+      smallest_field: 0.2
+      megabytes: 901
+      sha256: "ca89a958ca0808185f0e546541b4ac73addc40fee4ad8bdd8bb79981c1dd8b43"

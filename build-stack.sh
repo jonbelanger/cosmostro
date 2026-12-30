@@ -1,35 +1,38 @@
 #!/bin/sh
 # Make the bundle install.sh downloads: INDI, extra drivers (DSLR, EQMod and several camera makers') and PHD2, at the releases in
-# versions.env, with our patches. For whoever publishes a release; users do not need this.
+# cosmostro/downloads.yaml, with our patches. For whoever publishes a release; users do not need this.
 #
 #   ./build-stack.sh             for 64-bit Arm (Raspberry Pi), on any computer with Docker
 #   ARCH=amd64 ./build-stack.sh  for 64-bit Intel and AMD
-# Each also writes the list of camera makers' files: cosmostro/vendorfiles.py or vendorfiles_amd64.py.
+# Each also writes the list of camera makers' files: cosmostro/vendorfiles.yaml or vendorfiles_amd64.yaml.
 #
 # Writes to dist/:
 #   cosmostro-stack-N.tar.gz          the programs, their licenses and the list of OS packages they need
 #   cosmostro-stack-N-source.tar.gz   the source they were built from, patches applied
-# and records the bundle's checksum in versions.env.
+# and records the bundle's checksum in cosmostro/downloads.yaml.
 # The camera makers' libraries and firmware are left out of both: each appliance downloads them when asked.
 set -eu
 src="$(cd "$(dirname "$0")" && pwd)"
-. "$src/versions.env"
+py=python3; "$py" -c '' >/dev/null 2>&1 || py="py -3"
+cfg() { (cd "$src" && $py -B cosmostro/config.py "$1"); }  # cosmostro/downloads.yaml
 arch="${ARCH:-arm64}"
 case "$arch" in
-    arm64) name="cosmostro-stack-$STACK_VERSION"; checksum=STACK_SHA256 ;;
-    amd64) name="cosmostro-stack-$STACK_VERSION-amd64"; checksum=STACK_SHA256_AMD64 ;;
+    arm64) suffix= ;;
+    amd64) suffix=-amd64 ;;
     *) echo "ARCH is arm64 or amd64" >&2; exit 1 ;;
 esac
+names() { version="$(cfg stack.version)"; name="cosmostro-stack-$version$suffix"; }
 
 if [ "${1:-}" != --inside ]; then
+    names
     mkdir -p "$src/dist"
     docker run --rm --platform "linux/$arch" -e "ARCH=$arch" -v "$src:/src:ro" -v "$src/dist:/out" \
         debian:trixie /src/build-stack.sh --inside
     sum="$( (cd "$src/dist" && shasum -a 256 "$name.tar.gz" 2>/dev/null || sha256sum "$name.tar.gz") | cut -d' ' -f1)"
-    sed "s/^$checksum=.*/$checksum=$sum/" "$src/versions.env" > "$src/dist/versions.env.new"
-    cat "$src/dist/versions.env.new" > "$src/versions.env"
-    rm "$src/dist/versions.env.new"
-    case "$arch" in amd64) list=vendorfiles_amd64.py ;; *) list=vendorfiles.py ;; esac
+    sed "s/^\(    $arch: \)\"[0-9a-f]*\"/\1\"$sum\"/" "$src/cosmostro/downloads.yaml" > "$src/dist/downloads.yaml.new"
+    cat "$src/dist/downloads.yaml.new" > "$src/cosmostro/downloads.yaml"
+    rm "$src/dist/downloads.yaml.new"
+    case "$arch" in amd64) list=vendorfiles_amd64.yaml ;; *) list=vendorfiles.yaml ;; esac
     cp "$src/dist/$list" "$src/cosmostro/"
     echo "dist/$name.tar.gz  $sum"
     echo "dist/$name-source.tar.gz"
@@ -44,6 +47,7 @@ apt-get install -y -q ca-certificates git cmake build-essential pkg-config gette
     libfftw3-dev librtlsdr-dev libtheora-dev libogg-dev libeigen3-dev libopencv-dev \
     libwxgtk3.2-dev wx-common libx11-dev libgtk-3-dev libudev-dev nlohmann-json3-dev fxload python3 \
     libgphoto2-dev libraw-dev
+names
 
 work=/var/tmp/cosmostro-build
 mkdir -p "$work"
@@ -68,9 +72,10 @@ build() {  # source-dir build-name [cmake options]
     cmake --install "$work/build-$build_name"
 }
 
-fetch indi https://github.com/indilib/indi.git "$INDI_TAG"
+fetch indi "$(cfg sources.indi.url)" "$(cfg sources.indi.tag)"
 build "$work/indi" indi
-fetch indi-3rdparty https://github.com/indilib/indi-3rdparty.git "$THIRDPARTY_TAG"
+third_tag="$(cfg sources.indi_3rdparty.tag)"
+fetch indi-3rdparty "$(cfg sources.indi_3rdparty.url)" "$third_tag"
 third="$work/indi-3rdparty"
 # The camera makers' closed libraries: needed to build against, not put in the bundle.
 vendor_libs="libasi libqhy libplayerone libsvbony libsvbonycam libtoupcam libaltaircam libbressercam
@@ -78,9 +83,9 @@ vendor_libs="libasi libqhy libplayerone libsvbony libsvbonycam libtoupcam libalt
 drivers="indi-asi indi-qhy indi-playerone indi-svbony indi-toupbase indi-gphoto indi-eqmod"
 for lib in $vendor_libs; do build "$third/$lib" "$lib"; done
 for driver in $drivers; do build "$third/$driver" "$driver"; done
-case "$arch" in amd64) list=vendorfiles_amd64.py ;; *) list=vendorfiles.py ;; esac
-python3 "$src/make-vendor-list.py" "$third" "$work" "$THIRDPARTY_TAG" "/out/$list"  # what each unit downloads
-fetch phd2 https://github.com/OpenPHDGuiding/phd2.git "$PHD2_TAG"
+case "$arch" in amd64) list=vendorfiles_amd64.yaml ;; *) list=vendorfiles.yaml ;; esac
+python3 "$src/make-vendor-list.py" "$third" "$work" "$third_tag" "/out/$list"  # what each unit downloads
+fetch phd2 "$(cfg sources.phd2.url)" "$(cfg sources.phd2.tag)"
 build "$work/phd2" phd2 -DUSE_SYSTEM_LIBINDI=ON -DOPENSOURCE_ONLY=ON
 
 cd "$work"
@@ -103,7 +108,7 @@ cp "$src/THIRD_PARTY_NOTICES.md" "$src/NOTICE" "$doc/"
 mkdir -p "$doc/patches"
 cp -r "$src/patches/indi" "$src/patches/indi-3rdparty" "$src/patches/phd2" "$src/patches/README.md" "$doc/patches/"
 {
-    echo "cosmostro stack $STACK_VERSION"
+    echo "cosmostro stack $version"
     for tree in indi indi-3rdparty phd2; do
         echo "$tree $(git -C "$tree" describe --tags --always) $(git -C "$tree" rev-parse HEAD)"
     done
@@ -138,7 +143,9 @@ find "$third" -maxdepth 1 -type f -exec cp {} source/indi-3rdparty/ \;
 find source \( -name '*.so' -o -name '*.so.*' -o -name '*.a' -o -name '*.dylib' -o -name '*.dll' \
     -o -name '*.lib' -o -name '*.exe' \) \( -type f -o -type l \) -delete
 find source -type d -name '*.framework' -prune -exec rm -rf {} +
-cp "$src/versions.env" "$src/build-stack.sh" "$doc/MANIFEST" source/
+cp "$src/build-stack.sh" "$src/make-vendor-list.py" "$doc/MANIFEST" source/
+mkdir source/cosmostro
+cp "$src/cosmostro/config.py" "$src/cosmostro/downloads.yaml" source/cosmostro/
 cp -r "$doc/patches" source/
 tar -czf "/out/$name-source.tar.gz" --owner=root --group=root --exclude=.git \
     --transform "s,^source,$name-source," source

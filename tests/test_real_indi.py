@@ -1,6 +1,6 @@
 """Against a real indiserver and INDI's simulators. Skipped where INDI is not installed.
 
-Run this on the Pi to accept or reject the versions in versions.env.
+Run this on the Pi to accept or reject the versions in cosmostro/downloads.yaml.
 """
 
 import base64

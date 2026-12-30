@@ -12,10 +12,16 @@ mkdir -p "$WORK"
 if [ -n "$BUNDLE" ]; then
     cp "$BUNDLE" "$WORK/bundle.tar.gz"
 else
-    eval "$(tr -d '\r' < "$(dirname "$0")/../../versions.env" | sed 's/ *#.*//')"
+    cd "$(dirname "$0")/../.."
+    # Addresses and checksums: cosmostro/downloads.yaml.
+    py=python3; "$py" -c '' >/dev/null 2>&1 || py="py -3"
+    cfg() { $py -B cosmostro/config.py "$1"; }
+    version=$(cfg stack.version)
+    name=cosmostro-stack-$version-amd64.tar.gz
+    url=$(cfg stack.url | sed "s/{version}/$version/g; s/{name}/$name/g")
     curl -fsSL -o "$(win "$WORK")\\bundle.tar.gz" \
-        "https://github.com/jonbelanger/cosmostro/releases/download/stack-$STACK_VERSION/cosmostro-stack-$STACK_VERSION-amd64.tar.gz"
-    echo "$STACK_SHA256_AMD64  $WORK/bundle.tar.gz" | sha256sum -c -
+        "$url"
+    echo "$(cfg stack.sha256.amd64)  $WORK/bundle.tar.gz" | sha256sum -c -
 fi
 
 id=$(docker create --platform linux/amd64 debian:trixie-slim)

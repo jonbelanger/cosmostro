@@ -1,5 +1,5 @@
 [Unit]
-Description=PHD2 on a display nobody sees; cosmostro drives it over port 4400
+Description=PHD2 on a display nobody sees; Cosmostro drives it over port 4400
 After=cosmostro-indi.service
 
 [Service]

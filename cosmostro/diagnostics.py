@@ -37,7 +37,7 @@ def run(command: list) -> str:
 
 def collect(state: dict, health: list, run=run) -> bytes:
     """Gzipped text."""
-    parts = ["cosmostro diagnostics, %s\n" % time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+    parts = ["Cosmostro diagnostics, %s\n" % time.strftime("%Y-%m-%d %H:%M:%S %Z"),
              "Contains logs, device names and network names. Read it before sharing it.\n",
              "\n===== health =====\n%s\n" % "\n".join("%s: %s" % (h["level"], h["text"]) for h in health),
              "\n===== settings =====\n%s\n" % json.dumps(

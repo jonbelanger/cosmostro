@@ -366,7 +366,7 @@ async function load() {
 // Names are cut to fit, never wrapped.
 const UNIT_MAX = 16, DEVICE_MAX = 18;
 const cut = (text, most) => text.length > most ? text.slice(0, most - 1).trimEnd() + "…" : text;
-let unitName = "cosmostro";
+let unitName = "Cosmostro";
 // The logo is as tall as the box beside it, with the name centred between the two. Where
 // the screen is too narrow for that, the name goes under the logo. The name never wraps.
 function fitName() {
@@ -493,7 +493,7 @@ async function refreshOverview() {
   if (!found.name) return;
   mount = found.mount && { ...found.mount, read: Date.now() };
   drawMount();
-  unitName = found.name;
+  unitName = found.name === "cosmostro" ? "Cosmostro" : found.name;  // the default hostname
   document.title = found.name;
   const item = (level, text) => {
     const li = element("li", text);

@@ -1,4 +1,4 @@
-# cosmostro on k3s, for development
+# Cosmostro on k3s, for development
 
 Runs on the x86-64 node `k3s-ctl`, in the namespace `cosmostro`. The page is at
 https://192.168.1.191:30443/ (self-signed certificate).

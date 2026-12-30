@@ -6,16 +6,16 @@ Plans, not promises.
 
 Remote access to your equipment without vendor lock-in, over open protocols and with open devices.
 
-cosmostro will **not** become an imaging suite. Sequencing, scheduling, mosaics, stacking and plate
-solving are done well elsewhere, and stay with the software on your computer. Precise polar
-alignment is not something cosmostro will build itself.
+Cosmostro will **not** become an imaging suite. Sequencing, scheduling, mosaics and stacking are done
+well elsewhere, and stay with the software on your computer. Plate solving is here only to align the
+mount. Precise polar alignment is not something Cosmostro will build itself.
 
 ## Planned
 
 | Item | Size | What it is |
 |---|---|---|
 | PHD2's own window in the browser | Small | A switch, off by default, to see and use PHD2 itself, including its drift and polar alignment tools |
-| Check at startup | Small | Say so when cosmostro's or the bundle's files are damaged, as on a failing SD card |
+| Check at startup | Small | Say so when Cosmostro's or the bundle's files are damaged, as on a failing SD card |
 | Update from the web page | Medium | Install a tagged version without SSH, and go back by itself if the new one does not start |
 | Focusing | Experimental | Built: star size, autofocus, manual moves. To be proven on an artificial star, then the sky |
 | Mini PC on real hardware | Small | 64-bit Intel and AMD on Debian Trixie are supported, with their own package. To be tried on a physical mini PC |

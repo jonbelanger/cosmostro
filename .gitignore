@@ -237,3 +237,9 @@ AUDIT.md
 DISTRIBUTION.md
 KSTARS_TRANSFER.md
 REQUIREMENTS.v1.md
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example

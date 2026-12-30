@@ -1,5 +1,5 @@
 [Unit]
-Description=INDI server for cosmostro
+Description=INDI server for Cosmostro
 After=network.target
 
 [Service]

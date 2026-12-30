@@ -4,7 +4,7 @@ ASCOM Alpaca access to the equipment on your INDI server, as an ordinary INDI dr
 and Alpaca programs find your cameras, mount, focuser, filter wheel and rotator by themselves,
 while Ekos, PHD2 and other INDI clients carry on using the same hardware.
 
-Written from scratch for [cosmostro](../README.md) to run well on small computers such as a
+Written from scratch for [Cosmostro](../README.md) to run well on small computers such as a
 Raspberry Pi.
 
 ## Features
@@ -43,9 +43,9 @@ Changes are saved at once, in `~/.indi/cosmostro_alpaca.json`. Device numbers an
 kept too, so clients find the same device again after a restart.
 
 A program that asks for a device number instead of finding devices by itself needs the number of
-that kind of device: camera 0, camera 1, telescope 0 and so on. cosmostro's **Devices** tab lists
+that kind of device: camera 0, camera 1, telescope 0 and so on. Cosmostro's **Devices** tab lists
 them under **Alpaca devices** with the address and port, and so does the server's own page at
-`http://<address>:11111/`. cosmostro also shows its addresses at the top of every page.
+`http://<address>:11111/`. Cosmostro also shows its addresses at the top of every page.
 
 On Windows, give ASCOM the IP address, IPv4 or IPv6: it does not accept a Tailscale name. Over
 Tailscale, discovery does not find the server, so enter the address.

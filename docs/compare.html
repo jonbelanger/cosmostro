@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmostro with Ekos, NINA or SharpCap, compared with ASIAIR and StellarMate</title>
+<link rel="icon" href="screens/logo.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="name" href="index.html"><img src="screens/logo.jpg" alt="">Cosmostro</a>
+  <nav>
+    <a href="index.html#what">What it does</a>
+    <a href="requirements.html">Requirements</a>
+    <a href="compare.html" aria-current="page">Compare</a>
+    <a href="index.html#open">Open project</a>
+    <a href="index.html#fixes">Fixes for other projects</a>
+    <a href="manual.html">Documentation</a>
+    <a href="https://github.com/jonbelanger/cosmostro">GitHub</a>
+  </nav>
+</div></header>
+
+<section><div class="wrap">
+  <h1>Comparison</h1>
+  <p class="lead">Cosmostro is a free, open source telescope device server. For imaging it works with Ekos, NINA or
+    SharpCap on your computer. ASIAIR and StellarMate are commercial products that can also run imaging themselves.</p>
+  <p class="soft">From published information as of 29 December 2026. It may be incomplete or out of date: check with
+    the maker before buying. &ndash; means we could not confirm it, not that the feature is missing.</p>
+
+  <div class="scroll"><table class="compare">
+    <thead><tr><th>Feature</th><th>Cosmostro</th><th>With Ekos, NINA or SharpCap</th><th>ZWO ASIAIR</th><th>StellarMate</th></tr></thead>
+    <tbody>
+      <tr class="group"><th colspan="5">General</th></tr>
+      <tr><th>Runs on</th><td>Raspberry Pi, x86-64 mini PC</td><td>Add a computer</td><td>ZWO hardware</td><td>Raspberry Pi, mini PC, own hardware</td></tr>
+      <tr><th>Free and open source</th><td>Yes</td><td>Ekos, NINA</td><td>Commercial</td><td>Commercial</td></tr>
+      <tr><th>Controlled from</th><td>Web browser</td><td>Desktop program and browser</td><td>Mobile app</td><td>App, browser, remote desktop</td></tr>
+      <tr class="group"><th colspan="5">Equipment</th></tr>
+      <tr><th>Cameras</th><td>INDI cameras, DSLRs</td><td>Same</td><td>ZWO, listed DSLRs</td><td>INDI cameras, DSLRs</td></tr>
+      <tr><th>Mounts</th><td>INDI mounts</td><td>Same</td><td>Yes</td><td>INDI mounts</td></tr>
+      <tr><th>Focusers, filter wheels</th><td>INDI devices</td><td>Same</td><td>ZWO</td><td>INDI devices</td></tr>
+      <tr><th>INDI or Alpaca access</th><td>Both</td><td>Both</td><td>&ndash;</td><td>INDI (Alpaca &ndash;)</td></tr>
+      <tr class="group"><th colspan="5">Imaging</th></tr>
+      <tr><th>Preview and framing</th><td class="no">No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Sequences</th><td class="no">No</td><td>Yes (SharpCap Pro)</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Multiple targets</th><td class="no">No</td><td>Yes (SharpCap Pro)</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Runs the night without your computer</th><td class="no">No</td><td class="no">No</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Live stacking</th><td class="no">No</td><td>SharpCap</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Planetary video</th><td>Preview only</td><td>SharpCap, Ekos</td><td>Yes</td><td>Yes</td></tr>
+      <tr class="group"><th colspan="5">Pointing, focus and guiding</th></tr>
+      <tr><th>Plate solving</th><td>For alignment (experimental)</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Polar alignment</th><td class="no">No</td><td>Ekos, SharpCap</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Autofocus</th><td>Experimental</td><td>Yes (SharpCap Pro)</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Guiding</th><td>PHD2</td><td>PHD2</td><td>Built in</td><td>Built in or PHD2</td></tr>
+      <tr><th>Centres stars for hand controller alignment</th><td>Experimental</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr>
+      <tr><th>Sky atlas and GoTo</th><td class="no">No</td><td>Ekos, NINA</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Meridian flip</th><td>Manual button</td><td>Automatic in Ekos, NINA</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Parks past the meridian when nothing else is in charge</th><td>Experimental</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr>
+      <tr class="group"><th colspan="5">Network and upkeep</th></tr>
+      <tr><th>Hotspot and home Wi-Fi</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th>Remote access over the internet</th><td>Tailscale</td><td>Tailscale</td><td>&ndash;</td><td>Yes</td></tr>
+      <tr><th>Backup and restore</th><td>Experimental</td><td>Experimental</td><td>&ndash;</td><td>Yes</td></tr>
+      <tr><th>12 V power outputs</th><td class="no">No</td><td class="no">No</td><td>Yes</td><td>Pro X</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="sources" style="margin-top:44px">Sources</h2>
+  <ul>
+    <li><strong>ASIAIR:</strong> ZWO's <a href="https://i.zwoastro.com/wp-content/uploads/2026/03/65dcf5cda6be810ffda56fcaed20a573.pdf">ASIAIR Plus manual</a> and
+      <a href="https://i.zwoastro.com/wp-content/uploads/2026/06/427951785f47fff1ab443d4124d36b81.pdf">ASIAIR Mini manual</a> (V1.3, for app 2.1.2), ZWO's <a href="https://www.zwoastro.com/software/asiair/">software page</a> and the
+      <a href="https://www.zwoastro.com/product/asiair-plus/">Plus</a> and <a href="https://www.zwoastro.com/product/asiair-mini/">Mini</a> product pages.</li>
+    <li><strong>StellarMate:</strong> <a href="https://stellarmate.com/feature-tour">feature tour</a>, <a href="https://stellarmate.com/changelog/os/raspberry-pi">release notes</a> (2.5.3),
+      <a href="https://stellarmate.com/support/tutorials/backup-restore">backup and restore</a>, and its shop.</li>
+    <li><strong>Ekos, NINA, SharpCap:</strong> <a href="https://indilib.org/about/ekos.html">Ekos</a>, <a href="https://kstars.kde.org/">KStars</a>,
+      <a href="https://nighttime-imaging.eu/">N.I.N.A.</a>, <a href="https://www.sharpcap.co.uk/">SharpCap</a> and
+      <a href="https://www.sharpcap.co.uk/sharpcap/sharpcap-pro/sharpcappro">SharpCap Pro</a>.</li>
+    <li><strong>Cosmostro:</strong> its <a href="https://github.com/jonbelanger/cosmostro/blob/main/FEATURES.md">feature list</a>, which marks what is untried.</li>
+  </ul>
+  <p class="soft">Corrections are welcome: <a href="https://github.com/jonbelanger/cosmostro/issues">open an issue</a>.
+    All product names and trademarks belong to their owners. No affiliation or endorsement is implied.</p>
+</div></section>
+
+<footer><div class="wrap">Cosmostro, by Jon Belanger. Apache License 2.0.</div></footer>
+</body>
+</html>

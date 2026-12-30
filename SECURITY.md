@@ -21,8 +21,8 @@
   may be able to send commands to INDI.
 - The https certificate is the appliance's own, so the browser cannot vouch for it on first use.
 - The phone's sign-in window sends the admin password over plain http, inside the Wi-Fi's encryption.
-- The cosmostro service runs as root.
-- The firewall is put in place when cosmostro starts, a moment after the network is up.
+- The Cosmostro service runs as root.
+- The firewall is put in place when Cosmostro starts, a moment after the network is up.
 - Anyone holding the SD card or disk can read and change everything on it.
 
 ## What to do

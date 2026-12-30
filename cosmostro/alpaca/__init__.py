@@ -2,4 +2,4 @@
 
 NAME = "Cosmostro Alpaca Server"
 VERSION = "1.0.0"
-MAKER = "cosmostro"
+MAKER = "Cosmostro"

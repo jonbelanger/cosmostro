@@ -1,6 +1,6 @@
-# Installing cosmostro
+# Installing Cosmostro
 
-You install the standard operating system, then run cosmostro's installer on it. It works on a
+You install the standard operating system, then run Cosmostro's installer on it. It works on a
 Raspberry Pi and on a 64-bit Intel or AMD mini PC.
 
 ## The two packages

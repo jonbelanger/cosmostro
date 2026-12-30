@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmostro: eight requirements for a telescope controller</title>
+<meta name="description" content="Eight requirements for a telescope controller, and how Cosmostro meets them.">
+<link rel="icon" href="screens/logo.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="name" href="index.html"><img src="screens/logo.jpg" alt="">Cosmostro</a>
+  <nav>
+    <a href="index.html#what">What it does</a>
+    <a href="requirements.html" aria-current="page">Requirements</a>
+    <a href="compare.html">Compare</a>
+    <a href="index.html#open">Open project</a>
+    <a href="index.html#fixes">Fixes for other projects</a>
+    <a href="manual.html">Documentation</a>
+    <a href="https://github.com/jonbelanger/cosmostro">GitHub</a>
+  </nav>
+</div></header>
+
+<section><div class="wrap">
+  <h1>Eight requirements for a telescope controller</h1>
+  <p class="lead">The rules Cosmostro is measured against, and how far it gets: 3 met, 5 partly met.</p>
+  <div class="rule">
+    <h3><span class="num">Rule 1</span> Separate control from planning <span class="verdict met">Met</span></h3>
+    <p class="soft">Hardware control is real-time and stateful. Planning is high-level and can be restarted without disturbing the devices.</p>
+    <p>Device drivers and PHD2 run on Cosmostro. Planning and capture run in Ekos, NINA or SharpCap on your computer. If the computer restarts, guiding carries on. The capture sequence stops with the computer, because it lives there.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 2</span> Keep control physically close to devices <span class="verdict met">Met</span></h3>
+    <p class="soft">Short cables, stable power and predictable behaviour matter. Planners and people can be remote.</p>
+    <p>Cosmostro is a Raspberry Pi or mini PC at the telescope, so USB cables are short. It shows power and USB budget warnings. You still need a good power supply.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 3</span> Respect hardware longevity <span class="verdict partly">Partly met</span></h3>
+    <p class="soft">Devices last decades; closed drivers and operating systems do not. Open drivers and platforms protect the investment.</p>
+    <p>Cosmostro is open source, on Debian, with INDI drivers, and publishes the source of what it bundles. ZWO, QHY, Player One, SVBONY and ToupTek-made cameras still need the maker's closed libraries.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 4</span> Abstract the transport <span class="verdict met">Met</span></h3>
+    <p class="soft">USB and similar connections are implementation details, not architectural foundations.</p>
+    <p>USB and serial links stay at the telescope. Your software sees network devices, over INDI or ASCOM Alpaca.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 5</span> Isolate failures <span class="verdict partly">Partly met</span></h3>
+    <p class="soft">When one device disconnects or misbehaves, the failure is contained and recovered without bringing down the rest.</p>
+    <p>Each INDI driver is its own process, PHD2 is a separate service, and one USB port can be reset by itself. An unplugged DSLR has to be connected again by hand. It is still one computer: if it loses power, everything stops.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 6</span> Design for multi-client and scalable use <span class="verdict partly">Partly met</span></h3>
+    <p class="soft">Monitoring, control and automation share the devices without contention or redesign.</p>
+    <p>Several INDI and Alpaca programs can connect at once. A camera PHD2 is guiding with is refused to Alpaca programs, but INDI cannot enforce that. Phone planetarium apps have not been tried.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 7</span> Optimize control for the environment <span class="verdict partly">Partly met</span></h3>
+    <p class="soft">Low-power, fanless, embedded systems are more reliable in cold, dark, unattended setups.</p>
+    <p>It runs without a screen or desktop on a Raspberry Pi or mini PC, and the page is red on black. It has not yet been proven through cold, damp nights in the field.</p>
+  </div>
+  <div class="rule">
+    <h3><span class="num">Rule 8</span> Avoid patchwork compatibility layers <span class="verdict partly">Partly met</span></h3>
+    <p class="soft">Remote desktops and tunnels are workarounds that add delay and ways to fail. So are protocol bridges that cut features.</p>
+    <p>No remote desktop: guiding and device settings are on the web page. INDI is native. Alpaca is translated from the INDI drivers, so it offers only what Alpaca defines. Access from away from home uses Tailscale, a tunnel; at the telescope none is needed.</p>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Cosmostro, by Jon Belanger. Apache License 2.0. Product names belong to their owners.</div></footer>
+</body>
+</html>

@@ -1,6 +1,8 @@
 <p align="center"><img src="cosmostro/static/logo.jpg" alt="Cosmostro logo" width="260"></p>
 
-# cosmostro
+# Cosmostro
+
+**Website and documentation: <https://cosmostro.cosmostro.workers.dev>** (published from [docs/](docs/) with `npx wrangler deploy`)
 
 **Primary author: Jon Belanger** ([@jonbelanger](https://github.com/jonbelanger))
 
@@ -20,21 +22,21 @@ The installer picks the right one. What each has been tried on is under
 
 ## Patches to INDI, KStars and PHD2
 
-The fixes cosmostro needs are published here, in [`patches/`](patches/README.md): crashes, lost
+The fixes Cosmostro needs are published here, in [`patches/`](patches/README.md): crashes, lost
 connections and transfer bugs found while building it. **The authors of those projects, and anyone
 else, are welcome to use them.** I do not plan to submit them upstream myself. Each patch is under
 the license of the project it changes.
 
 ## Credits
 
-cosmostro is a small layer over other people's work:
+Cosmostro is a small layer over other people's work:
 
 - [INDI](https://www.indilib.org/) and its [3rd-party drivers](https://github.com/indilib/indi-3rdparty),
   by Jasem Mutlaq and the INDI contributors
 - [KStars and Ekos](https://kstars.kde.org/), by the KDE community and Jasem Mutlaq
 - [PHD2 Guiding](https://openphdguiding.org/), by Craig Stark, the Open PHD Guiding team and contributors
 
-cosmostro is not part of, or endorsed by, any of them. Please report its problems here, not to them.
+Cosmostro is not part of, or endorsed by, any of them. Please report its problems here, not to them.
 
 ## What it does
 

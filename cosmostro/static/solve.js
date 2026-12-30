@@ -72,7 +72,7 @@ function drawSolve(found) {
   }
   const align = found.alignment, done = align.stars.length;
   $("#solve-accept").disabled = !align.centred || found.busy;
-  $("#solve-accept").textContent = align.centred ? `I pressed Align on ${align.centred}` : "I pressed Align";
+  $("#solve-accept").textContent = align.centred ? `I accepted ${align.centred}` : "I accepted it";
   $("#accept-practice").hidden = !camera?.practice;
   $("#align-state").textContent = done >= align.needed ? `Aligned on ${align.stars.join(" and ")}.`
     : done ? `${done} of ${align.needed} stars accepted: ${align.stars.join(", ")}.` : "No stars accepted yet.";

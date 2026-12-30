@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmostro: an open telescope appliance for Raspberry Pi and mini PCs</title>
+<meta name="description" content="Free, open source telescope appliance. INDI and ASCOM Alpaca, PHD2 guiding, mount controls and plate-solving alignment, run from your phone.">
+<link rel="icon" href="screens/logo.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="name" href="index.html"><img src="screens/logo.jpg" alt="">Cosmostro</a>
+  <nav>
+    <a href="#what">What it does</a>
+    <a href="requirements.html">Requirements</a>
+    <a href="compare.html">Compare</a>
+    <a href="#open">Open project</a>
+    <a href="#fixes">Fixes for other projects</a>
+    <a href="manual.html">Documentation</a>
+    <a href="https://github.com/jonbelanger/cosmostro">GitHub</a>
+  </nav>
+</div></header>
+
+<section><div class="wrap split">
+  <div>
+    <h1>Your telescope, on open standards, run from your phone.</h1>
+    <p class="lead">Cosmostro turns a Raspberry Pi or a small PC into a telescope device server. It serves your
+      cameras, mount and focuser over INDI and ASCOM Alpaca to the software you already use, guides with PHD2,
+      and is set up from a phone's browser.</p>
+    <p class="lead">Free and open source.</p>
+    <a class="button" href="manual.html#install">Install it</a>
+    <a class="button quiet" href="manual.html">Read the documentation</a>
+    <a class="button quiet" href="compare.html">Compare with ASIAIR and StellarMate</a>
+    <p class="note">This is early software. Guiding, alignment and focusing are not yet proven under a real sky.
+      What has been tried, and on what, is <a href="#tried">listed below</a>.</p>
+  </div>
+  <figure class="hero"><img src="screens/devices.png" alt="Cosmostro on a phone: the Devices page, with connected equipment and its drivers">
+    <figcaption>Red on black, for use in the dark</figcaption></figure>
+</div></section>
+
+<section id="different"><div class="wrap">
+  <h2>Highlights</h2>
+  <div class="cards highlight">
+    <div class="card"><h3>ASCOM Alpaca</h3><p>SharpCap, NINA and other Windows software can find your equipment over the network. INDI is served too, for KStars and Ekos.</p></div>
+    <div class="card"><h3>Centres stars for hand controller alignment</h3><p>Plate solving centres each star of a multi-star alignment, and you accept it, so the hand controller builds its own model. <em>Experimental.</em></p></div>
+    <div class="card"><h3>Remote access with Tailscale</h3><p>Reach your telescope from away from home, with no ports opened on your router.</p></div>
+    <div class="card"><h3>Built-in guiding</h3><p>PHD2 runs on the device itself and is set up from your phone.</p></div>
+  </div>
+</div></section>
+
+<section id="what"><div class="wrap">
+  <h2>What it does</h2>
+  <p class="lead">Cosmostro handles the equipment. Your laptop, running Ekos, NINA or SharpCap, handles the imaging.</p>
+  <div class="cards">
+    <div class="card"><h3>Serves your equipment</h3><p>INDI for KStars and Ekos. ASCOM Alpaca, with discovery, for Windows software. Add drivers and change their settings from the page.</p></div>
+    <div class="card"><h3>Guides</h3><p>PHD2 runs on the box with no screen: profiles, calibration plot, dark library, dithering, and the night's logs in one download.</p></div>
+    <div class="card"><h3>Looks after the mount</h3><p>Time and location from your phone. Park, meridian flip, emergency stop, and parking by itself when nothing else is in charge.</p></div>
+    <div class="card"><h3>Helps you align</h3><p>Plate solving with the main camera centres each alignment star for you. Keep your hand controller and just accept each star.</p></div>
+    <div class="card"><h3>Focuses</h3><p>Autofocus from star size, with the curve drawn as it goes (experimental).</p></div>
+    <div class="card"><h3>Stays reachable</h3><p>Its own Wi-Fi hotspot in the field, your network at home, and optional remote access through Tailscale.</p></div>
+  </div>
+
+  <div class="shots">
+    <figure class="tall"><a href="screens/align.png"><img src="screens/align.png" alt="The seven alignment steps, from setting up the solver to the second star" loading="lazy"></a><figcaption>Alignment as a playbook, step by step</figcaption></figure>
+    <figure class="tall"><a href="screens/focus.png"><img src="screens/focus.png" alt="Autofocus curve and the star field it measured" loading="lazy"></a><figcaption>Autofocus</figcaption></figure>
+    <figure class="tall"><a href="screens/guide-calibration.png"><img src="screens/guide-calibration.png" alt="PHD2 calibration plot with west, east, north and south steps" loading="lazy"></a><figcaption>Guiding calibration</figcaption></figure>
+    <figure class="tall"><a href="screens/mount-controls.png"><img src="screens/mount-controls.png" alt="Mount panel with park, unpark and meridian flip buttons" loading="lazy"></a><figcaption>Mount controls</figcaption></figure>
+  </div>
+  <p class="soft">All screenshots are of Cosmostro driving simulators, with a sample location. Tap one to see it whole.</p>
+</div></section>
+
+<section id="cameras"><div class="wrap split flip">
+  <figure><img src="screens/vendor.png" alt="Buttons to download camera makers' software" loading="lazy"></figure>
+  <div>
+    <h2>Bring your own equipment</h2>
+    <p>Canon and other DSLRs and Sky-Watcher/EQMod mounts work with nothing extra to download. ZWO, QHY,
+      Player One, SVBONY and ToupTek-made cameras need the maker's own libraries, which Cosmostro does not
+      ship: press a button and each file is downloaded and checked before it is installed.</p>
+    <p>Everything else INDI supports is in the driver list.</p>
+    <h3>What it deliberately is not</h3>
+    <p>Cosmostro is not an imaging client. It does not run sequences, schedule a night or stack frames.
+      Ekos, NINA and SharpCap do that well, and Cosmostro is built to work with them.
+      If you want one box that does the whole night on its own, see <a href="compare.html">the comparison</a>.</p>
+  </div>
+</div></section>
+
+<section id="open"><div class="wrap">
+  <h2>An open project</h2>
+  <p class="lead">The aim is remote access to your equipment without vendor lock-in, over open protocols and with open devices.</p>
+  <ul>
+    <li>Cosmostro is under the <a href="https://github.com/jonbelanger/cosmostro/blob/main/LICENSE">Apache License 2.0</a>. Use, copy, change and redistribute it, keeping the licence and credit.</li>
+    <li>The source, the build script and the patches are all in <a href="https://github.com/jonbelanger/cosmostro">the repository</a>. Each release publishes the source of the programs it bundles.</li>
+    <li>The camera makers' libraries are their own, closed software under their terms. They are never redistributed here.</li>
+    <li>Problems and requests: <a href="https://github.com/jonbelanger/cosmostro/issues">open an issue</a>. There is no warranty. <a href="https://github.com/jonbelanger/cosmostro/blob/main/ROADMAP.md">The roadmap</a> says what is planned.</li>
+  </ul>
+  <p>It stands on other people's work: <a href="https://www.indilib.org/">INDI</a> and its drivers by Jasem Mutlaq and contributors,
+    <a href="https://kstars.kde.org/">KStars and Ekos</a>, <a href="https://openphdguiding.org/">PHD2</a>, and the ASTAP plate solver.
+    Cosmostro is not part of, or endorsed by, any of them.</p>
+
+  <h3 id="tried">What has been tried</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Part</th><th>Tried</th><th>Not yet</th></tr></thead>
+    <tbody>
+      <tr><th>Raspberry Pi</th><td>Web app, drivers and simulated guiding on a Pi 4 (in a container); built on a Pi 5</td><td>The installer on a Pi 4</td></tr>
+      <tr><th>Mini PC</th><td>Installer in a virtual machine; app in containers</td><td>A physical mini PC</td></tr>
+      <tr><th>Cameras</th><td>Canon EOS 550D (T2i) driver: exposures, abort, unplugging. QHY5-M attached</td><td>Player One, SVBONY, ToupTek; DSLR frames for solving, focusing or guiding</td></tr>
+      <tr><th>Mount controls and alignment</th><td>INDI's Telescope Simulator; solving on survey pictures</td><td>A real mount and a real sky</td></tr>
+      <tr><th>Software</th><td>SharpCap over Alpaca and Tailscale</td><td>NINA</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section id="fixes"><div class="wrap">
+  <h2>Fixes for other projects</h2>
+  <p class="lead">Building Cosmostro turned up crashes, hangs and lost connections in the software underneath. The fixes are
+    published as patches, free for anyone to use, including the projects themselves, each under that project's licence.</p>
+  <p class="soft">They have not been submitted upstream by this project. Those marked as backports are other people's work.
+    Several narrow a problem without removing it, and most have not been tried against real equipment.
+    Each is described in <a href="https://github.com/jonbelanger/cosmostro/blob/main/patches/README.md">patches/README.md</a>.</p>
+
+  <h3>INDI</h3>
+  <ul>
+    <li>Camera drivers crashed on the second exposure in native transfer format</li>
+    <li>Crash in the video stream preview (backport; author Jasem Mutlaq)</li>
+    <li>Programs on the same computer never used shared memory for images</li>
+    <li><code>indiserver</code> refused or silently lost commands sent back to back, so a driver could fail to start</li>
+  </ul>
+  <h3>INDI camera drivers</h3>
+  <ul>
+    <li>DSLR: no exposure was possible until a pixel size was set, which needed an exposure first</li>
+    <li>DSLR: a picture that never arrived froze the driver for good</li>
+    <li>DSLR: disconnecting during an exposure made the next connection wait for it</li>
+    <li>Canon bulb exposures closed slightly early, so the raw file recorded a second less (measured on an EOS 550D)</li>
+    <li>DSLR: an unplugged or switched-off camera still showed as connected</li>
+    <li>ZWO: reports electrons per ADU and full well. QHY: reports full well</li>
+  </ul>
+  <h3>PHD2</h3>
+  <ul>
+    <li>Crashes when the camera driver restarts during a capture, or the mount goes away during a slew</li>
+    <li>Waiting for ever on a guide pulse from a driver that stopped answering</li>
+    <li>A pop-up nobody can see hanging an unattended PHD2</li>
+    <li>Calibration cleared on every connect, and settings lost when stopped as a service or on a power cut</li>
+    <li>Half messages to slow network clients, a removed device disconnected from the wrong thread, and two faults with compressed frames (one a backport; author MichaelJEvan)</li>
+  </ul>
+  <h3>KStars and Ekos <span class="soft">(for your own computer; Cosmostro does not install these)</span></h3>
+  <ul>
+    <li>Meridian flip deadlock after tracking loss (backport)</li>
+    <li>Ekos gave up reconnecting to PHD2 after 30 seconds</li>
+    <li>Crash loading a compressed frame</li>
+  </ul>
+  <a class="button quiet" href="https://github.com/jonbelanger/cosmostro/tree/main/patches">Get the patches</a>
+</div></section>
+
+<footer><div class="wrap">
+  Cosmostro, by Jon Belanger. Apache License 2.0. Product names belong to their owners and are used only to say what works with what.
+</div></footer>
+</body>
+</html>

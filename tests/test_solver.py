@@ -96,7 +96,7 @@ class SolverTests(MountTests):
         self.solutions = [self.seen(star[0] - 0.05, star[1] - 0.5), self.seen(*star)]
         self.solver.centre(CAMERA, 0.01, name)
         self.done()
-        self.assertIn("Press Align", self.solver.message)
+        self.assertIn("Accept it", self.solver.message)
         sent = self.writes("EQUATORIAL_EOD_COORD")
         self.assertEqual(1, len(sent))
         self.assertAlmostEqual(5.55, float(sent[0]["RA"]), 4)
@@ -204,7 +204,7 @@ class SolverTests(MountTests):
         s.SIMULATOR_MOUNT = SCOPE
         self.solver.centre(CAMERA, 0.01, name)
         self.done()
-        self.assertIn("Press Align", self.solver.message)
+        self.assertIn("Accept it", self.solver.message)
         self.assertEqual(1, len(self.writes("EQUATORIAL_EOD_COORD")))
 
     def test_a_practice_sync_takes_the_made_up_error_away_there(self):

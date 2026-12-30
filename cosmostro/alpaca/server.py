@@ -218,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
         rows = "".join(f"<li>{html.escape(kind)} {number}: {html.escape(name)}</li>"
                        for number, kind, name, _ in self.server.registry.listed())
         page = (f"<!doctype html><meta charset=utf-8><title>{NAME}</title><h1>{NAME}</h1><ul>{rows}</ul>"
-                f"<p>Devices are set up in <a href=\"{html.escape(link)}\">cosmostro</a>.</p>")
+                f"<p>Devices are set up in <a href=\"{html.escape(link)}\">Cosmostro</a>.</p>")
         self.send(200, page.encode(), "text/html; charset=utf-8")
 
     def device(self, verb, parts, exact, loose):

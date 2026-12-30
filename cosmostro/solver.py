@@ -1,7 +1,7 @@
 """Plate solving with ASTAP: where the telescope really points, from a picture by the main camera.
 
 The mount keeps the only pointing model. The unit solves a picture and then either moves the mount
-(to centre a star the hand controller asked for, before the owner presses Align there) or syncs it.
+(to centre a star the hand controller asked for, before the owner accepts it there) or syncs it.
 A solve is never blind: it starts from the chosen star, or from where the mount says it points.
 
 ASTAP (Han Kleijn, Mozilla Public License 2.0, https://www.hnsky.org/astap.htm) and its star
@@ -307,7 +307,7 @@ class Solver:
         return "%s accepted: 1 of %d. Now one well away from it." % (star["name"], STARS_NEEDED)
 
     def accept(self, camera: str):
-        """The owner says they pressed Align on the star just centred."""
+        """The owner says they accepted the star just centred on the hand controller."""
         star = self.centred
         if not star:
             raise NetError("Centre a star first")
@@ -465,7 +465,7 @@ class Solver:
         return altitude(where[0], where[1], place["lat"], place["lon"], self.clock())
 
     def centre(self, camera: str, seconds: float, star: str):
-        """Put a star in the middle of the picture, for the owner to press Align on the hand controller."""
+        """Put a star in the middle of the picture, for the owner to accept on the hand controller."""
         target = self.star(star)
         height = self._altitude(target)
         if height is None:
@@ -484,7 +484,7 @@ class Solver:
                 self._record("centre", solved, target, star)  # how far the picture is from the star
                 if apart <= close:
                     self.centred = {"name": star, "mount": name, "ra": solved[0], "dec": solved[1]}
-                    self.say("%s is centred, %.1f′ from the middle. Press Align on the hand controller."
+                    self.say("%s is centred, %.1f′ from the middle. Accept it on the hand controller."
                              % (star, apart))
                     return
                 if attempt == ATTEMPTS - 1:

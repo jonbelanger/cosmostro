@@ -1,5 +1,5 @@
 [Unit]
-Description=cosmostro network manager and config page
+Description=Cosmostro network manager and config page
 After=NetworkManager.service
 Wants=NetworkManager.service
 

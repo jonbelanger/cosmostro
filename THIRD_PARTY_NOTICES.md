@@ -1,8 +1,8 @@
 # Third-party software
 
-cosmostro's own code is under the [Apache License 2.0](LICENSE). It runs alongside software by
+Cosmostro's own code is under the [Apache License 2.0](LICENSE). It runs alongside software by
 other people, under their licenses. Names of projects and makers are used only to say what
-cosmostro works with; it is not affiliated with or endorsed by any of them.
+Cosmostro works with; it is not affiliated with or endorsed by any of them.
 
 ## In the release bundles
 
@@ -39,7 +39,7 @@ exact source, with our changes applied, is published beside each bundle, as
 Raspberry Pi is a trademark of Raspberry Pi Ltd. ASCOM and Alpaca, ZWO, QHY, Player One, SVBONY,
 ToupTek, Canon, Celestron, Sky-Watcher, Tailscale and the other names here belong to their owners.
 
-The cosmostro logo was made with an AI image tool.
+The Cosmostro logo was made with an AI image tool.
 
 The alignment star positions in `cosmostro/stars.py` are from the
 [HYG database](https://github.com/astronexus/HYG-Database), CC BY-SA 4.0.

@@ -129,7 +129,7 @@ def read(data: bytes, defaults: dict) -> tuple:
                 raise NetError("That backup is too large")
             settings = json.loads(z.read("settings.json"))
             if settings.get("cosmostro_backup") != FORMAT:
-                raise NetError("That backup is from a different version of cosmostro")
+                raise NetError("That backup is from a different version of Cosmostro")
             files = {name: z.read(name) for name in z.namelist()
                      if name == PHD2_CONFIG or KEPT.fullmatch(name)}
         saved, system = settings["state"], _check_system(settings["system"])
@@ -144,7 +144,7 @@ def read(data: bytes, defaults: dict) -> tuple:
         if not re.fullmatch(r"[0-9a-f]{32}\$[0-9a-f]{64}", str(state.get("admin_hash"))):
             raise NetError("That backup is damaged")
     except (zipfile.BadZipFile, KeyError, ValueError, AttributeError, OSError, EOFError):
-        raise NetError("That is not a cosmostro backup")
+        raise NetError("That is not a Cosmostro backup")
     return state, system, files
 
 

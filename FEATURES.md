@@ -1,16 +1,16 @@
-# cosmostro features
+# Cosmostro features
 
 ## How to read this
 
 | Mark | Meaning |
 |---|---|
 | 🔧 **INDI** / **PHD2** | Does not work without our patch to that project. Already applied in the bundle `install.sh` installs |
-| 🔧 **KStars** | Does not work without our patch to KStars/Ekos. **Not** installed by cosmostro: you apply it to KStars on your own computer |
+| 🔧 **KStars** | Does not work without our patch to KStars/Ekos. **Not** installed by Cosmostro: you apply it to KStars on your own computer |
 | 🛡️ | Works without a patch, but the patch named fixes a crash, hang or other fault in it |
 | 🧪 | Built, but not yet tried on real equipment |
 
 Everything with neither 🔧 nor 🛡️ works with unpatched INDI, PHD2 and KStars. Patch numbers refer
-to [`patches/`](patches/README.md). cosmostro is early software: guiding with a real mount and sky
+to [`patches/`](patches/README.md). Cosmostro is early software: guiding with a real mount and sky
 is not yet proven, whatever the marks say.
 
 It runs on a Raspberry Pi or a 64-bit Intel or AMD mini PC. What only a Pi has is marked, and is
@@ -93,9 +93,9 @@ have been tried with INDI's Telescope Simulator only.
   - at a chosen time within the next 24 hours, in half hours, once (off by default)
 - **Plate solving** (experimental, not yet tried on a sky or a real mount): solves a picture from the
   main camera with ASTAP, never blind, using your focal length and reducer or Barlow. **Centre star**
-  puts a chosen star in the middle so you can press Align on a Celestron hand controller; **Sync here**
+  puts a chosen star in the middle so you can accept it on a hand controller with multi-star alignment; **Sync here**
   and **Check error** show whether syncs add up. The solver is downloaded on first use.
-  The mount's tick at the top waits for two centred stars you confirmed with **I pressed Align**
+  The mount's tick at the top waits for two centred stars you confirmed with **I accepted it**
   (**Start over** clears them, as do a mount disconnect and a unit restart)
 - **Guide logs** (Guide tab, under Log): one button downloads the night's PHD2 guide logs, noon to noon, as a zip
 
@@ -210,7 +210,7 @@ connect to it on port 4400, over IPv4 or IPv6. Calibration, guiding and ditherin
 ## KStars and Ekos on your computer
 
 Stock KStars works as an INDI client and can use the appliance's PHD2. These fixes are optional, are
-**not** part of cosmostro's install, and need KStars 3.8.6 built from source with the patch:
+**not** part of Cosmostro's install, and need KStars 3.8.6 built from source with the patch:
 
 - Meridian flip no longer deadlocks after tracking loss 🔧 **KStars** 0001 🧪
 - Ekos keeps reconnecting to PHD2 🔧 **KStars** 0002 🧪

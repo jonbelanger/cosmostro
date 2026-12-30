@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmostro documentation</title>
+<link rel="icon" href="screens/logo.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="name" href="index.html"><img src="screens/logo.jpg" alt="">Cosmostro</a>
+  <nav>
+    <a href="index.html#what">What it does</a>
+    <a href="requirements.html">Requirements</a>
+    <a href="compare.html">Compare</a>
+    <a href="index.html#open">Open project</a>
+    <a href="index.html#fixes">Fixes for other projects</a>
+    <a href="manual.html" aria-current="page">Documentation</a>
+    <a href="https://github.com/jonbelanger/cosmostro">GitHub</a>
+  </nav>
+</div></header>
+
+<section><div class="wrap">
+  <h1>Documentation</h1>
+  <p class="lead">From a blank SD card to a guided telescope. For stack 3.</p>
+  <ol class="toc">
+    <li><a href="#install">Install</a></li>
+    <li><a href="#signin">First sign-in</a></li>
+    <li><a href="#page">The page at a glance</a></li>
+    <li><a href="#network">Network</a></li>
+    <li><a href="#devices">Devices and cameras</a></li>
+    <li><a href="#software">Connect your software</a></li>
+    <li><a href="#mount">Time, location and mount</a></li>
+    <li><a href="#focus">Focus</a></li>
+    <li><a href="#align">Align with plate solving</a></li>
+    <li><a href="#guide">Guide</a></li>
+    <li><a href="#system">Looking after the unit</a></li>
+    <li><a href="#trouble">If something goes wrong</a></li>
+  </ol>
+  <p class="soft">The screenshots show simulators and a sample location. Parts marked <em>experimental</em> or
+    <em>untried</em> have not been proven on real equipment under a sky.</p>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install</h2>
+  <p>You install the standard operating system, then run Cosmostro's installer on it.</p>
+  <h3>You need</h3>
+  <ul>
+    <li>A <strong>Raspberry Pi 5</strong> (a Pi 4 should work, but its installation is untried), a good <strong>5 V 5 A</strong> supply and a microSD card of 16 GB or more. Weak power causes faults that look like software bugs.</li>
+    <li>Or a <strong>64-bit Intel or AMD mini PC</strong> (untried on physical hardware), and a USB stick to install Debian from.</li>
+    <li>Internet access while installing.</li>
+  </ul>
+  <h3>1. The operating system</h3>
+  <p><strong>Raspberry Pi:</strong> with <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a> choose <em>Raspberry Pi OS Lite (64-bit)</em>, the Trixie release. In Imager's settings give a user name and password, your Wi-Fi (unless you use a cable), and turn SSH on. Write the card, put it in the Pi and power it.</p>
+  <p><strong>Mini PC:</strong> install <a href="https://www.debian.org/releases/trixie/">Debian Trixie</a> (64-bit) with no desktop and with the SSH server.</p>
+  <h3>2. Run the installer</h3>
+  <p>Sign in from your computer, then:</p>
+  <pre><code>ssh YOUR_USER@YOUR_HOSTNAME.local
+
+sudo apt-get update &amp;&amp; sudo apt-get install -y git
+git clone https://github.com/jonbelanger/cosmostro.git
+cd cosmostro
+sudo ./install.sh US
+sudo reboot</code></pre>
+  <p>Replace <code>US</code> with your two-letter country code: it sets which Wi-Fi channels are legal where you are. The installer checks what it downloads before changing anything.</p>
+  <h3>Updating</h3>
+  <p>With SSH on and the box online: <code>cd cosmostro &amp;&amp; git pull &amp;&amp; sudo ./install.sh &amp;&amp; sudo reboot</code>. Your settings are kept.</p>
+  <p>Other ways, including installing from a file you already have, are in <a href="https://github.com/jonbelanger/cosmostro/blob/main/INSTALL.md">INSTALL.md</a>.</p>
+</div></section>
+
+<section id="signin"><div class="wrap">
+  <h2>First sign-in</h2>
+  <ol>
+    <li>Join the Wi-Fi network <code>cosmostro</code>, password <code>cosmostro</code>, and open <strong>https://192.168.4.1/</strong>. A mini PC with no Wi-Fi adapter is at <strong>https://cosmostro.local/</strong> on your network.</li>
+    <li>Your browser warns about the certificate, because the box made its own. Accept it.</li>
+    <li>Log in as <code>admin</code> / <code>admin</code>. You must change the passwords before anything else works.</li>
+    <li>SSH is now off. The switch is under <strong>System</strong>; the login is <code>cosmostro</code> with your admin password.</li>
+  </ol>
+</div></section>
+
+<section id="page"><div class="wrap split">
+  <div>
+    <h2>The page at a glance</h2>
+    <p>The top of every page shows what matters:</p>
+    <ul>
+      <li><strong>Devices and health:</strong> what is connected, power, temperature, free space.</li>
+      <li><strong>Addresses:</strong> what to give your computer's software for Alpaca and INDI.</li>
+      <li><strong>Mount:</strong> the time and place it reports.</li>
+      <li><strong>Four chips:</strong> Time, Location, Mount and Guiding. Mount turns green after a two-star alignment you have confirmed.</li>
+    </ul>
+    <p>Things your computer cannot do, such as a hotspot with no Wi-Fi adapter, are greyed out.</p>
+  </div>
+  <figure><img src="screens/top.png" alt="The top of the page with four green chips and the emergency stop button" loading="lazy"></figure>
+</div></section>
+
+<section id="network"><div class="wrap">
+  <h2>Network</h2>
+  <ul>
+    <li><strong>Hotspot</strong> tab: name, password, band, channel and WPA2 or WPA3. Settings that will not start are undone.</li>
+    <li><strong>Wi-Fi</strong> tab: scan, save networks and order them. The box falls back to its hotspot when a saved network is not there.</li>
+    <li><strong>Wired</strong> tab: automatic, share a connection, or a fixed address. <strong>Test connectivity</strong> checks the router, name lookup and internet.</li>
+    <li><strong>Remote access:</strong> <strong>Status → Remote access</strong> signs the box in to <a href="https://tailscale.com/">Tailscale</a>. Do not forward ports from your router: INDI, Alpaca and PHD2 have no passwords.</li>
+    <li><strong>Who may connect:</strong> only private and Tailscale addresses reach INDI, Alpaca, PHD2 and SSH unless you add others under <strong>System → Network access</strong>. If your computer is refused, <strong>Status → Connections</strong> shows its address.</li>
+  </ul>
+</div></section>
+
+<section id="devices"><div class="wrap">
+  <h2>Devices and cameras</h2>
+  <ol>
+    <li>Plug in your equipment.</li>
+    <li>For a ZWO, QHY, Player One, SVBONY or ToupTek-made camera, give the box internet once and press the maker's button under <strong>Devices → Camera software</strong>.</li>
+    <li>Under <strong>Devices → + Drivers</strong>, add a driver for each thing, then press <strong>Connect</strong>. They come back by themselves after a restart.</li>
+    <li>On a Pi, look at <strong>Status → USB ports</strong>: it warns when your devices ask for more power than the ports give. Use a powered hub if so.</li>
+  </ol>
+  <h3>DSLRs</h3>
+  <p>No download is needed. Set the dial to <strong>M</strong> and turn the camera's auto power off to <em>off</em>. Set the pixel size in the driver after the first exposure. If you unplug the camera or switch it off, press Connect again once it is back. Tried on a Canon EOS 550D (T2i) only.</p>
+  <div class="shots">
+    <figure class="tall"><a href="screens/indi.png"><img src="screens/indi.png" alt="INDI device settings" loading="lazy"></a><figcaption>Device settings</figcaption></figure>
+    <figure><img src="screens/vendor.png" alt="Buttons for camera makers' software" loading="lazy"><figcaption>Camera software</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="software"><div class="wrap split">
+  <div>
+    <h2>Connect your software</h2>
+    <h3>KStars and Ekos (INDI)</h3>
+    <p>In the Ekos profile choose a remote INDI server, with the box's address and port <strong>7624</strong>. For guiding, choose PHD2 and give it the same address, port <strong>4400</strong>.</p>
+    <h3>SharpCap and NINA (ASCOM Alpaca)</h3>
+    <p>Alpaca discovery finds the box on a local network. Over Tailscale it does not, so enter the address: port <strong>11111</strong>, and the device numbers listed under <strong>Devices → Alpaca devices</strong>. On Windows give ASCOM the IP address, not a Tailscale name. SharpCap has been used this way; NINA is untried.</p>
+    <p><strong>One program per camera.</strong> A camera PHD2 is guiding with is refused to Alpaca programs. INDI cannot enforce this, so be careful with INDI programs.</p>
+    <h3>Slow links</h3>
+    <p>Turn on your camera driver's Compression first. For drivers without it there is an optional <a href="https://github.com/jonbelanger/cosmostro/tree/main/relay-package">compression relay</a>; read its note about which clients can read it.</p>
+  </div>
+  <figure><img src="screens/alpaca.png" alt="The Alpaca address, port and device numbers" loading="lazy"></figure>
+</div></section>
+
+<section id="mount"><div class="wrap">
+  <h2>Time, location and mount</h2>
+  <ol>
+    <li>Opening the page sets the clock and time zone from your phone, if there is no internet time.</li>
+    <li>On the <strong>Mount</strong> tab, set the location from your phone's GPS, pasted coordinates or a saved site. Confirm it after each power-on.</li>
+    <li>Power the mount and wait for green on both time and location. <strong>Send again</strong> repeats them.</li>
+  </ol>
+  <p><strong>Emergency stop</strong> ends slewing, tracking and guiding, but cannot stop another program from moving the mount again. <strong>Park</strong> goes to the position set in the mount or driver: check it in daylight. <strong>Meridian flip</strong> works once the target is past the meridian.</p>
+  <p><strong>Park by itself</strong> is on by default at 5° past the meridian, and can also park at a chosen time. It does nothing while a program on another computer is connected, because that program is then in charge.</p>
+  <p class="note">Tried with INDI's Telescope Simulator only. Watch your mount the first time.</p>
+  <div class="shots">
+    <figure><img src="screens/location.png" alt="Time and location set" loading="lazy"></figure>
+    <figure><img src="screens/mount-controls.png" alt="Park, unpark and meridian flip" loading="lazy"></figure>
+    <figure><img src="screens/park.png" alt="Settings for parking by itself" loading="lazy"></figure>
+  </div>
+</div></section>
+
+<section id="focus"><div class="wrap split">
+  <div>
+    <h2>Focus <span class="soft">(experimental)</span></h2>
+    <p>Needs a camera and an absolute focuser.</p>
+    <ol>
+      <li>Point at stars, roughly focused, with tracking on.</li>
+      <li>On the <strong>Focus</strong> tab choose camera, focuser and an exposure of a few seconds.</li>
+      <li>Press <strong>Autofocus</strong>. It finds its own step size, fits a curve and moves to the best point. If it fails or you stop it, the focuser goes back.</li>
+    </ol>
+    <p>Tried on simulated stars only. <a href="https://github.com/jonbelanger/cosmostro/blob/main/docs/focuser.md">How it works</a>.</p>
+  </div>
+  <figure><img src="screens/focus.png" alt="Autofocus result with its curve and star field" loading="lazy"></figure>
+</div></section>
+
+<section id="align"><div class="wrap split">
+  <div>
+    <h2>Align with plate solving <span class="soft">(experimental)</span></h2>
+    <p>For any mount whose hand controller has a multi-star alignment: Cosmostro centres each alignment star, and you accept it on the hand controller. Focus first. The names below in brackets are Celestron's.</p>
+    <ol>
+      <li><strong>Set up the solver</strong> (on the Mount tab): telescope focal length, reducer or Barlow, main camera and exposure. ASTAP and its star database are downloaded the first time, so do this with internet.</li>
+      <li><strong>Focus</strong> on a rich star field.</li>
+      <li>On the hand controller: set the index marks, polar align roughly, start a multi-star alignment (<strong>Quick Align</strong>).</li>
+      <li>On the hand controller: slew to a bright star.</li>
+      <li>On the box: choose the same star and press <strong>Centre star</strong>.</li>
+      <li>On the hand controller: accept the star (press <strong>Align</strong> and choose which alignment star to replace). Then press <strong>I accepted it</strong> on the box.</li>
+      <li>Repeat steps 4 to 6 with a second star at least 20° away.</li>
+    </ol>
+    <p>Press <strong>Start over</strong> if you switch the mount off or align it again, as the box cannot tell.</p>
+    <h3>Check the alignment</h3>
+    <p><strong>Check error</strong> takes a picture and says how far off the mount is. <strong>Sync here</strong> and <strong>Go back</strong> show whether the mount keeps your syncs.</p>
+    <p class="note">Not yet tried on a sky or a real mount. With the simulator camera it runs in a practice mode: solve answers are made up, but the simulator mount really moves.</p>
+  </div>
+  <div>
+    <figure><img src="screens/align.png" alt="The seven alignment steps on the page" loading="lazy"></figure>
+    <figure style="margin-top:22px"><img src="screens/check.png" alt="Checking the alignment and syncing" loading="lazy"></figure>
+  </div>
+</div></section>
+
+<section id="guide"><div class="wrap">
+  <h2>Guide</h2>
+  <ol>
+    <li><strong>Guide → Equipment:</strong> guide camera, how corrections reach the mount (its driver, or ST4), pixel size, focal length. Save.</li>
+    <li>Press <strong>Connect</strong>, then <strong>Guide</strong>. PHD2 picks a star, calibrates if it needs to and starts guiding.</li>
+    <li>Watch the star, its profile and the error figures under <strong>Camera</strong>; the calibration plot under <strong>Calibration</strong>.</li>
+    <li>Build a dark library under <strong>Darks</strong>.</li>
+    <li>Next morning, <strong>Log → Download the night's guide logs</strong> and open them in PHD2 Log Viewer.</li>
+  </ol>
+  <p>Calibration is kept, and discarded when the camera, focal length, pixel size, binning or ST4/pulse choice changes. If you change only the mount, clear it yourself. Ekos and other programs can use this PHD2 on port 4400.</p>
+  <p class="note">Calibration and guiding with a real mount and sky are not yet proven.</p>
+  <div class="shots">
+    <figure class="tall"><a href="screens/guide-top.png"><img src="screens/guide-top.png" alt="Guiding status and controls" loading="lazy"></a><figcaption>Status and controls</figcaption></figure>
+    <figure class="tall"><a href="screens/guide-camera.png"><img src="screens/guide-camera.png" alt="Guide star, profile and RMS error" loading="lazy"></a><figcaption>Star and error</figcaption></figure>
+    <figure class="tall"><a href="screens/guide-calibration.png"><img src="screens/guide-calibration.png" alt="Calibration plot" loading="lazy"></a><figcaption>Calibration</figcaption></figure>
+    <figure class="tall"><a href="screens/guide-log.png"><img src="screens/guide-log.png" alt="Guide log and download button" loading="lazy"></a><figcaption>Logs</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="system"><div class="wrap">
+  <h2>Looking after the unit</h2>
+  <p>On the <strong>System</strong> tab:</p>
+  <ul>
+    <li>Name the unit, change the admin password, set time zone, language and Wi-Fi country.</li>
+    <li><strong>Backup and restore</strong> (experimental): one file with settings, sites, networks (their passwords readable, so keep it private), guiding profiles, calibration, darks and driver settings. It can be restored from the first-password screen of a new unit. Not included: Tailscale sign-in, the SSH switch, camera makers' software and logs.</li>
+    <li><strong>Diagnostics:</strong> downloads logs, with passwords, locations and account names left out.</li>
+    <li>Reboot, shut down, or restore defaults.</li>
+  </ul>
+  <p>What protects the box, and what does not, is in <a href="https://github.com/jonbelanger/cosmostro/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+  <div class="shots">
+    <figure><img src="screens/access.png" alt="The network allow list" loading="lazy"></figure>
+    <figure><img src="screens/backup.png" alt="Backup and restore" loading="lazy"></figure>
+  </div>
+</div></section>
+
+<section id="trouble"><div class="wrap">
+  <h2>If something goes wrong</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td><code>Needs Trixie</code> or <code>Needs a 64-bit Arm or x86 system</code></td><td>Install the system named under <a href="#install">Install</a></td></tr>
+      <tr><td><code>curl: ... 404</code> while installing</td><td>That release is not published; open an issue</td></tr>
+      <tr><td><code>is not the bundle this version expects</code></td><td>Delete the file in <code>/var/tmp</code> and run the installer again</td></tr>
+      <tr><td>No <code>cosmostro</code> network after rebooting</td><td>Wait two minutes, then power off and on once. A mini PC needs a Wi-Fi adapter for a hotspot</td></tr>
+      <tr><td>Your computer cannot connect</td><td>Check <strong>Status → Connections</strong> and add its address under <strong>System → Network access</strong></td></tr>
+      <tr><td>A camera or cable stops answering</td><td><strong>Status → USB ports → Reset</strong></td></tr>
+      <tr><td>Devices drop out on a Pi</td><td>Check the power supply and the USB budget; use a powered hub</td></tr>
+      <tr><td>Anything else</td><td>Download <strong>System → Diagnostics</strong> and attach it to <a href="https://github.com/jonbelanger/cosmostro/issues">an issue</a></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<footer><div class="wrap">Cosmostro, by Jon Belanger. Apache License 2.0.</div></footer>
+</body>
+</html>

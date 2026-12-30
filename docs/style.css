@@ -56,7 +56,6 @@ figure.hero img { aspect-ratio: 780 / 1260; object-fit: cover; object-position: 
 .rule .num { color: var(--soft); font-weight: 400; margin-right: 8px; }
 .verdict { display: inline-block; margin-left: 10px; padding: 1px 10px; border-radius: 20px; font-size: .8rem; vertical-align: middle; color: #241800; }
 .verdict.met { background: var(--yes); }
-.verdict.partly { background: #f2cf7e; }
 footer { padding: 34px 0 60px; color: var(--soft); font-size: .9rem; }
 .toc { columns: 2; max-width: 36em; }
 @media (max-width: 760px) {
